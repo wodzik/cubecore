@@ -132,6 +132,22 @@ describe("clock sync and gyro", () => {
     expect(b.offset).toBe(5020);
   });
 
+  it("a burst longer than the sample window (a long solve with the screen locked) keeps the offset", () => {
+    const c = new ClockSync();
+    for (let k = 0; k < 20; k++) c.observe(1000 * k, 5000 + 1000 * k + 20);
+    // 150 moves over 90 s, all arriving 1 ms apart when the tab comes back at 125 s.
+    for (let k = 0; k < 150; k++) c.observe(30_000 + 600 * k, 5000 + 125_000 + k);
+    expect(c.offset).toBe(5020);
+    expect(c.toLocal(30_000 + 600 * 149)).toBe(5020 + 30_000 + 600 * 149);
+  });
+
+  it("a fast burst (20 moves a second, arriving together) isn't taken for a clock jump", () => {
+    const c = new ClockSync();
+    for (let k = 0; k < 10; k++) c.observe(1000 * k, 5000 + 1000 * k + 20);
+    for (let k = 0; k < 8; k++) c.observe(10_000 + 50 * k, 5000 + 30_000 + k);
+    expect(c.offset).toBe(5020);
+  });
+
   it("the first reading (or calibrate) is identity; later readings are relative to it", () => {
     const g = new GyroCalibrator((q) => q);
     const tilted = { x: 0, y: Math.SQRT1_2, z: 0, w: Math.SQRT1_2 }; // 90° about y

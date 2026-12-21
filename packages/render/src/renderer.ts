@@ -158,7 +158,6 @@ export class CubeRenderer {
     this.canvas.style.display = "block";
     this.canvas.style.width = "100%";
     this.canvas.style.height = "100%";
-    this.canvas.style.touchAction = "none";
     container.appendChild(this.canvas);
 
     this.camera = new PerspectiveCamera(this.cam.fov, 1, 0.1, 100);
@@ -176,7 +175,7 @@ export class CubeRenderer {
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(container);
     this.resize();
-    this.dragOn = options.dragToRotate !== false;
+    this.setDrag(options.dragToRotate !== false);
     this.enableDrag();
   }
 
@@ -704,6 +703,8 @@ export class CubeRenderer {
   /** Whether dragging turns the camera (the `dragToRotate` option, changed later). */
   setDrag(on: boolean): void {
     this.dragOn = on;
+    // A locked cube lets a swipe over it scroll the page.
+    this.canvas.style.touchAction = on ? "none" : "auto";
   }
 
   private enableDrag(): void {

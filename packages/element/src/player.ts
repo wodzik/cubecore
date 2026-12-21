@@ -12,7 +12,8 @@
  * starts at setup + inverse of the algorithm), tempo (moves per second,
  * default 2), skin (preset name), theme ("light" | "dark" | "auto" — the
  * skin's adjustments for the page; auto follows the system), back-view, visualization ("3d" | "net" |
- * "top" — the 2D views are SVG pictures from @cubecore/image), controls
+ * "top" | "iso" — the 2D views are SVG pictures from @cubecore/image), drag ("none": the 3D
+ * view doesn't turn when dragged), controls
  * ("default" | "none"), max-pause (ms: recorded pauses longer than this are
  * shortened in the replay), progress (show the bar), markers (ticks at section
  * ends), segment-labels (section names under the bar — click one to jump to
@@ -86,7 +87,7 @@ const TEMPLATE = `
 </slot>`;
 
 export class CubePlayer extends ElementBase {
-  static observedAttributes = ["alg", "setup", "anchor", "tempo", "skin", "back-view", "visualization", "theme", "max-pause"];
+  static observedAttributes = ["alg", "setup", "anchor", "tempo", "skin", "back-view", "visualization", "theme", "max-pause", "drag"];
   private readonly darkQuery = typeof matchMedia === "function" ? matchMedia("(prefers-color-scheme: dark)") : null;
   private readonly onScheme = () => this.applyTheme();
 
@@ -157,7 +158,7 @@ export class CubePlayer extends ElementBase {
   private syncRenderer(): void {
     const want = this.connected && !is2dView(this.getAttribute("visualization"));
     if (want && !this._renderer) {
-      const r = new CubeRenderer(this.$(".stage"), { skin: this.resolveSkin(), theme: this.resolvedTheme() });
+      const r = new CubeRenderer(this.$(".stage"), { skin: this.resolveSkin(), theme: this.resolvedTheme(), dragToRotate: this.getAttribute("drag") !== "none" });
       this._renderer = r;
       const bv = this.getAttribute("back-view") as BackView | null;
       if (bv) r.setBackView(bv);
@@ -181,6 +182,7 @@ export class CubePlayer extends ElementBase {
       this.redraw();
     } else if (name === "theme") this.applyTheme();
     else if (name === "back-view") this._renderer?.setBackView((this.getAttribute("back-view") as BackView) ?? "none");
+    else if (name === "drag") this._renderer?.setDrag(this.getAttribute("drag") !== "none");
     else this.load();
   }
 

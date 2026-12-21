@@ -176,7 +176,8 @@ export class CubeRenderer {
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(container);
     this.resize();
-    if (options.dragToRotate !== false) this.enableDrag();
+    this.dragOn = options.dragToRotate !== false;
+    this.enableDrag();
   }
 
   // ─── public API ───
@@ -698,9 +699,17 @@ export class CubeRenderer {
 
   // ─── camera drag ───
 
+  private dragOn = true;
+
+  /** Whether dragging turns the camera (the `dragToRotate` option, changed later). */
+  setDrag(on: boolean): void {
+    this.dragOn = on;
+  }
+
   private enableDrag(): void {
     let last: { x: number; y: number } | null = null;
     this.canvas.addEventListener("pointerdown", (e) => {
+      if (!this.dragOn) return;
       last = { x: e.clientX, y: e.clientY };
       this.canvas.setPointerCapture(e.pointerId);
     });

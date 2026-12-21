@@ -61,17 +61,17 @@ const SIDE_ROWS = [[18, 19, 20], [9, 10, 11], [45, 46, 47], [36, 37, 38]];
 /**
  * The side stickers of the top layer that tell a PLL case: those alike in
  * colour on their side — headlights, blocks, bars. When those don't tell it
- * — nothing alike anywhere (E), or headlights alone on all four sides (H, Z:
- * told by the edges) — every side sticker.
+ * — nothing alike anywhere (E), or headlights on three sides or more (H, Z,
+ * Ua, Ub: told by the edges between them) — every side sticker.
  */
 export function pllFeatures(s: State): number[] {
   const features: number[] = [];
-  let headlightsOnly = 0;
+  let headlights = 0;
   for (const row of SIDE_ROWS) {
     const colours = row.map((f) => colorAt(s, f));
     const alike = row.filter((_, i) => colours.some((c, j) => j !== i && c === colours[i]));
     features.push(...alike);
-    if (alike.length === 2 && alike[0] === row[0] && alike[1] === row[2]) headlightsOnly++;
+    if (alike.length === 2 && alike[0] === row[0] && alike[1] === row[2]) headlights++;
   }
-  return features.length === 0 || headlightsOnly === 4 ? SIDE_ROWS.flat() : features;
+  return features.length === 0 || headlights >= 3 ? SIDE_ROWS.flat() : features;
 }

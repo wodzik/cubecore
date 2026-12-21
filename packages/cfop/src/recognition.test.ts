@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { applyMoves, invert, solvedState, toFaceTurns } from "@cubecore/core";
+import { applyMoves, colorAt, invert, solvedState, toFaceTurns } from "@cubecore/core";
 import { OLL_CASES, PLL_CASES, recognizePll } from "./cases";
 import { ollLookalikes, pllFeatures, preAufs, topPattern } from "./recognition";
 
@@ -82,15 +82,25 @@ describe("pre-AUFs", () => {
 describe("PLL features (the side stickers that tell the case)", () => {
   const count = (id: string) => pllFeatures(caseState(byId(id).alg)).length;
 
-  it("headlights, blocks and bars: Aa a block, headlights, a block (6); T the same; Ua three headlights and a bar (9)", () => {
+  it("headlights, blocks and bars: Aa a block, headlights, a block (6); T the same", () => {
     expect(count("Aa")).toBe(6);
     expect(count("T")).toBe(6);
-    expect(count("Ua")).toBe(9);
     expect(count("F")).toBe(3);
   });
 
-  it("E (nothing alike on a side), H and Z (only headlights: the edges tell them): every side sticker", () => {
-    for (const id of ["E", "H", "Z"]) expect(count(id)).toBe(12);
+  it("E (nothing alike on a side), H, Z and the U perms (headlights on three sides or more: the edges tell them): every side sticker", () => {
+    for (const id of ["E", "H", "Z", "Ua", "Ub"]) expect(count(id)).toBe(12);
+  });
+
+  it("tell every case apart: no two cases' pictures alike (U perms show their edges)", () => {
+    const seen = new Map<string, string>();
+    for (const kase of PLL_CASES) {
+      const s = caseState(kase.alg);
+      const shown = new Set(pllFeatures(s));
+      const key = [18, 19, 20, 9, 10, 11, 45, 46, 47, 36, 37, 38].map((f) => (shown.has(f) ? colorAt(s, f) : "_")).join("");
+      expect(seen.get(key) ?? kase.id).toBe(kase.id);
+      seen.set(key, kase.id);
+    }
   });
 
   it("are side stickers of the top layer, the same seen from any side", () => {

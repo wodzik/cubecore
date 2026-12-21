@@ -140,6 +140,14 @@ describe("clock sync and gyro", () => {
     expect(c.offset).toBe(5020 + 65536);
   });
 
+  it("a clock jump during fast turning is followed even with the odd notification held up by a stall", () => {
+    const c = new ClockSync();
+    for (let k = 0; k < 10; k++) c.observe(1000 * k, 5000 + 1000 * k + 20);
+    // 12 TPS after the jump; every 6th notification arrives 250 ms late.
+    for (let k = 0; k < 24; k++) c.observe(10_000 + 83 * k - 65536, 5000 + 10_000 + 83 * k + 20 + (k % 6 === 5 ? 250 : 0));
+    expect(c.offset).toBe(5020 + 65536);
+  });
+
   it("a burst longer than the sample window (a long solve with the screen locked) keeps the offset", () => {
     const c = new ClockSync();
     for (let k = 0; k < 20; k++) c.observe(1000 * k, 5000 + 1000 * k + 20);

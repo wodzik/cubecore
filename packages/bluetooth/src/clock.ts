@@ -20,13 +20,16 @@ export class ClockSync {
    *   longer than the window (a long solve with the screen locked) would push every good
    *   sample out and the offset with it.
    * @param jump a cube clock that lost time (GAN gen2's 16-bit move intervals roll over after
-   *   ~65 s idle): the latest late samples that agree with each other (within `agree` ms), at
-   *   least `samples` of them over at least `spanMs` of cube time — the cube clock jumped,
-   *   start again from them. A burst of late notifications doesn't agree: arriving together,
-   *   its samples spread by the moves' real intervals — and over `spanMs` those add up even at
-   *   20 moves a second. Up to `window` late samples are kept, so fast turning (many moves a
-   *   second) still reaches `spanMs`. Until a jump is taken, toLocal maps the moves made after it
-   *   with the old offset: they come out early (and the session flags them late).
+   *   ~65 s idle): at least `samples` late samples within `agree` ms of the least delayed one,
+   *   over at least `spanMs` of cube time (a stalled straggler, later still, is left out) — the
+   *   cube clock jumped, start again from them. A burst of late notifications doesn't agree:
+   *   arriving together, its samples spread by the moves' real intervals — and over `spanMs`
+   *   those add up even at 20 moves a second. Up to `window` late samples are kept, so fast
+   *   turning still reaches `spanMs`. Until a jump is taken, toLocal maps the moves made after
+   *   it with the old offset: they come out early (and the session flags them late).
+   *   Not told apart from a jump: notifications all delayed by the same second or more, for a
+   *   second or more, while moves keep coming — a page that falls behind and stays exactly
+   *   that far behind.
    */
   constructor(
     private readonly window = 64,
@@ -52,20 +55,14 @@ export class ClockSync {
     }
     this.late.push({ diff, cubeTime });
     if (this.late.length > this.window) this.late.shift();
-    // The newest run of late samples that agree with each other.
-    let lo = diff;
-    let hi = diff;
-    let first = this.late.length - 1;
-    while (first > 0) {
-      const d = this.late[first - 1].diff;
-      if (Math.max(hi, d) - Math.min(lo, d) > agree) break;
-      lo = Math.min(lo, d);
-      hi = Math.max(hi, d);
-      first--;
-    }
-    const run = this.late.slice(first);
-    if (run.length >= n && cubeTime - run[0].cubeTime >= spanMs) {
-      this.samples = run.map((l) => l.diff).slice(-this.window);
+    // The late samples' least delay, and the samples within `agree` of it (a stalled
+    // notification or two, later still, is left out). A jump: enough of them, over `spanMs`.
+    // A burst: arriving together, the newest has the least delay and only the last moments'
+    // samples are near it.
+    const least = Math.min(...this.late.map((l) => l.diff));
+    const near = this.late.filter((l) => l.diff - least <= agree);
+    if (near.length >= n && near[near.length - 1].cubeTime - near[0].cubeTime >= spanMs) {
+      this.samples = near.map((l) => l.diff);
       this.late = [];
     }
   }

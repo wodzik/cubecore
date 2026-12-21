@@ -49,7 +49,7 @@ export interface LiveSource {
   on(type: "orientation", listener: (q: { x: number; y: number; z: number; w: number }) => void): () => void;
 }
 
-import { type Mask, type Method, type Move, type State, type TurnArrow, applyMoves, parseAlg, solvedState, spinsAfter } from "@cubecore/core";
+import { type Frame, type Mask, type Method, type Move, type State, type TurnArrow, applyMoves, parseAlg, solvedState, spinsAfter } from "@cubecore/core";
 import { renderSvg } from "@cubecore/image";
 import { type ArrowStyle, type BackView, CubeRenderer, showPosition } from "@cubecore/render";
 import { SKINS, type Skin, type Theme } from "@cubecore/skin";
@@ -106,6 +106,7 @@ export class CubePlayer extends ElementBase {
   private _recording: Recording | null = null;
   private _skin: Skin | null = null;
   private _mask: Mask | null = null;
+  private _frame: Frame | null = null;
   private _method: Method | null = null;
   private _markers: Marker[] | null = null;
   private _segments: Segment[] | null = null;
@@ -236,6 +237,15 @@ export class CubePlayer extends ElementBase {
   set mask(m: Mask | null) {
     this._mask = m;
     this._renderer?.setMask(m);
+    this.redraw();
+  }
+
+  /** 2D views ("net", "top", "iso"): draw the cube as held in this frame (3D: turn the renderer, `setOrientation`). */
+  get frame(): Frame | null {
+    return this._frame;
+  }
+  set frame(f: Frame | null) {
+    this._frame = f;
     this.redraw();
   }
 
@@ -549,7 +559,7 @@ export class CubePlayer extends ElementBase {
     const played = this.rec.moves.slice(0, this.lastPos.applied).map((m) => m.move);
     const state = applyMoves(this.start, played);
     const spins = spinsAfter(solvedState(), [...this.startMoves, ...played]);
-    flat.innerHTML = renderSvg(state, { view: kind, skin: this.resolveSkin(), theme: this.resolvedTheme(), spins, ...(this._mask ? { mask: this._mask } : {}) });
+    flat.innerHTML = renderSvg(state, { view: kind, skin: this.resolveSkin(), theme: this.resolvedTheme(), spins, ...(this._mask ? { mask: this._mask } : {}), ...(this._frame ? { frame: this._frame } : {}) });
   }
 
   private updateUi(time: number): void {

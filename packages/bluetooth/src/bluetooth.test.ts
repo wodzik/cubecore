@@ -132,6 +132,14 @@ describe("clock sync and gyro", () => {
     expect(b.offset).toBe(5020);
   });
 
+  it("a clock jump followed by fast turning (8 moves a second, no pause) is followed within about a second", () => {
+    const c = new ClockSync();
+    for (let k = 0; k < 10; k++) c.observe(1000 * k, 5000 + 1000 * k + 20);
+    // The cube lost 65.5 s, then 8 TPS straight, delivered live (0–30 ms late).
+    for (let k = 0; k < 12; k++) c.observe(10_000 + 125 * k - 65536, 5000 + 10_000 + 125 * k + 20 + (k % 3) * 15);
+    expect(c.offset).toBe(5020 + 65536);
+  });
+
   it("a burst longer than the sample window (a long solve with the screen locked) keeps the offset", () => {
     const c = new ClockSync();
     for (let k = 0; k < 20; k++) c.observe(1000 * k, 5000 + 1000 * k + 20);

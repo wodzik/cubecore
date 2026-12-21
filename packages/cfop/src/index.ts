@@ -113,6 +113,7 @@ export const CFOP_TRAINERS = {
 } as const;
 
 export * from "./cases";
+export * from "./recognition";
 export * from "./f2l";
 
 /**

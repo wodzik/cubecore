@@ -148,6 +148,16 @@ describe("clock sync and gyro", () => {
     expect(c.offset).toBe(5020 + 65536);
   });
 
+  it("a clock jump long after an unresolved late burst is still followed", () => {
+    const c = new ClockSync();
+    for (let k = 0; k < 10; k++) c.observe(1000 * k, 5000 + 1000 * k + 20);
+    // A burst after a locked screen (moves 3–6 s late), and nothing on time after it.
+    for (let k = 0; k < 6; k++) c.observe(10_000 + 600 * k, 5000 + 16_000 + k);
+    // 70 s idle: the cube clock rolled over; then a solve at 2 TPS.
+    for (let k = 0; k < 8; k++) c.observe(84_000 + 500 * k - 65536, 5000 + 84_000 + 500 * k + 20);
+    expect(c.offset).toBe(5020 + 65536);
+  });
+
   it("a burst longer than the sample window (a long solve with the screen locked) keeps the offset", () => {
     const c = new ClockSync();
     for (let k = 0; k < 20; k++) c.observe(1000 * k, 5000 + 1000 * k + 20);

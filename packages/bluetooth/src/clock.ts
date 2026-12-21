@@ -8,11 +8,14 @@
  * difference, i.e. the least delayed notification.
  */
 
+/** How long (page clock) a late sample can count toward a jump. */
+const LATE_KEPT_MS = 10_000;
+
 export class ClockSync {
   /** On-time samples (local − cube): the offset is their minimum. */
   private samples: number[] = [];
   /** The latest samples over `jumpMs` later than the offset, with their cube times — a jump, or a late burst. */
-  private late: { diff: number; cubeTime: number }[] = [];
+  private late: { diff: number; cubeTime: number; localTime: number }[] = [];
 
   /**
    * @param window how many recent on-time samples the offset is estimated from (the cube clock
@@ -53,7 +56,9 @@ export class ClockSync {
       this.late = [];
       return;
     }
-    this.late.push({ diff, cubeTime });
+    // A jump is made of samples arriving now: older late ones (an earlier burst) don't count.
+    this.late = this.late.filter((l) => localTime - l.localTime <= LATE_KEPT_MS);
+    this.late.push({ diff, cubeTime, localTime });
     if (this.late.length > this.window) this.late.shift();
     // The late samples' least delay, and the samples within `agree` of it (a stalled
     // notification or two, later still, is left out). A jump: enough of them, over `spanMs`.

@@ -4,6 +4,7 @@
  *   topPattern(state)        // "10101010": which top stickers show the top colour
  *   ollLookalikes("OLL 21")  // the OLL cases with the same top pattern: told apart by the sides
  *   preAufs(state, alg)      // ["U'"]: the U turns before `alg` that solve the last layer
+ *   pllFeatures(state)       // [18, 19, …]: the side stickers that tell a PLL case (to show; grey the rest)
  *
  * The cube is held with the last layer on U (see `view` for other frames).
  */
@@ -52,4 +53,25 @@ export function preAufs(s: State, alg: string): string[] {
     const after = applyMoves(s, toFaceTurns(`${pre} ${alg}`).moves);
     return AUFS.some((post) => isSolved(post ? applyMoves(after, post) : after));
   });
+}
+
+/** Top rows of the side faces, each left to right as you look at it: F, R, B, L. */
+const SIDE_ROWS = [[18, 19, 20], [9, 10, 11], [45, 46, 47], [36, 37, 38]];
+
+/**
+ * The side stickers of the top layer that tell a PLL case: those alike in
+ * colour on their side — headlights, blocks, bars. When those don't tell it
+ * — nothing alike anywhere (E), or headlights alone on all four sides (H, Z:
+ * told by the edges) — every side sticker.
+ */
+export function pllFeatures(s: State): number[] {
+  const features: number[] = [];
+  let headlightsOnly = 0;
+  for (const row of SIDE_ROWS) {
+    const colours = row.map((f) => colorAt(s, f));
+    const alike = row.filter((_, i) => colours.some((c, j) => j !== i && c === colours[i]));
+    features.push(...alike);
+    if (alike.length === 2 && alike[0] === row[0] && alike[1] === row[2]) headlightsOnly++;
+  }
+  return features.length === 0 || headlightsOnly === 4 ? SIDE_ROWS.flat() : features;
 }

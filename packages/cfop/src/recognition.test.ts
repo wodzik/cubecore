@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { applyMoves, invert, solvedState, toFaceTurns } from "@cubecore/core";
 import { OLL_CASES, PLL_CASES, recognizePll } from "./cases";
-import { ollLookalikes, preAufs, topPattern } from "./recognition";
+import { ollLookalikes, pllFeatures, preAufs, topPattern } from "./recognition";
 
 const AUFS = ["", "U", "U2", "U'"];
 /** The last layer as `pre`, then `alg`, solves it (centres stay home: rotations become the grip). */
@@ -76,5 +76,30 @@ describe("pre-AUFs", () => {
 
   it("in the order none, U, U2, U'", () => {
     expect(preAufs(caseState(byId("H").alg), byId("H").alg)).toEqual(AUFS);
+  });
+});
+
+describe("PLL features (the side stickers that tell the case)", () => {
+  const count = (id: string) => pllFeatures(caseState(byId(id).alg)).length;
+
+  it("headlights, blocks and bars: Aa a block, headlights, a block (6); T the same; Ua three headlights and a bar (9)", () => {
+    expect(count("Aa")).toBe(6);
+    expect(count("T")).toBe(6);
+    expect(count("Ua")).toBe(9);
+    expect(count("F")).toBe(3);
+  });
+
+  it("E (nothing alike on a side), H and Z (only headlights: the edges tell them): every side sticker", () => {
+    for (const id of ["E", "H", "Z"]) expect(count(id)).toBe(12);
+  });
+
+  it("are side stickers of the top layer, the same seen from any side", () => {
+    const sides = new Set([18, 19, 20, 9, 10, 11, 45, 46, 47, 36, 37, 38]);
+    for (const kase of PLL_CASES) {
+      const f = pllFeatures(caseState(kase.alg));
+      expect(f.length).toBeGreaterThan(0);
+      for (const x of f) expect(sides.has(x)).toBe(true);
+      for (const pre of AUFS) expect(pllFeatures(caseState(kase.alg, pre)).length).toBe(f.length);
+    }
   });
 });

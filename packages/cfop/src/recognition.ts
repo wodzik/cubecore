@@ -46,5 +46,10 @@ export function ollLookalikes(id: string): readonly LastLayerCase[] {
  * if `alg` doesn't solve this case.
  */
 export function preAufs(s: State, alg: string): string[] {
-  return AUFS.filter((pre) => AUFS.some((post) => isSolved(applyMoves(s, toFaceTurns(`${pre} ${alg} ${post}`).moves))));
+  return AUFS.filter((pre) => {
+    // As face turns the centres stay put, so the last layer ends on the same face whatever grip the
+    // algorithm ends in: the final turn is of that face (U), not of whatever is on top then.
+    const after = applyMoves(s, toFaceTurns(`${pre} ${alg}`).moves);
+    return AUFS.some((post) => isSolved(post ? applyMoves(after, post) : after));
+  });
 }

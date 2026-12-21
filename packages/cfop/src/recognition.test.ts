@@ -65,6 +65,11 @@ describe("pre-AUFs", () => {
     for (const id of ["H", "Na", "Nb"]) expect(count(id)).toBe(4);
   });
 
+  it("an algorithm that ends with the cube turned (Ja without its closing x'): still found", () => {
+    const alg = "x R2 F R F' R U2 r' U r U2";
+    expect(preAufs(caseState(byId("Ja").alg, "U2", "U"), alg)).toEqual(["U2"]); // a final U turn needed too
+  });
+
   it("an algorithm that doesn't solve the case: none", () => {
     expect(preAufs(caseState(byId("Ja").alg), byId("T").alg)).toEqual([]);
   });

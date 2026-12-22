@@ -1,6 +1,7 @@
 export * from "./layers";
 export * from "@cubecore/skin";
 export * from "./renderer";
+export * from "./smoothing";
 export * from "./pictures";
 export * from "./arrows";
 export * from "./viewports";

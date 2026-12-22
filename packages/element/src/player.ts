@@ -52,7 +52,7 @@ export interface LiveSource {
 
 import { type Frame, type Mask, type Method, type Move, type State, type TurnArrow, applyMoves, parseAlg, solvedState, spinsAfter } from "@cubecore/core";
 import { renderSvg } from "@cubecore/image";
-import { type ArrowStyle, type BackView, CubeRenderer, showPosition } from "@cubecore/render";
+import { type ArrowStyle, type BackView, CubeRenderer, GYRO_SMOOTHING_MS, showPosition } from "@cubecore/render";
 import { SKINS, type Skin, type Theme } from "@cubecore/skin";
 import { type Position, type Recording, ReplayClock, type Segment, compressPauses, moveWindows, segmentAt, segmentPlayed, stageSegments } from "@cubecore/timeline";
 import { type Marker, formatTime, fraction, segmentLines, segmentText, startMoves, stepTime, tempoRecording } from "./model";
@@ -417,7 +417,7 @@ export class CubePlayer extends ElementBase {
   // ─── live ───
 
   /** Follow a smart cube: its moves animate, resyncs jump, its gyro turns the cube. Returns detach. */
-  attach(source: LiveSource, options: { gyro?: boolean; gyroSmoothing?: number; autoSkin?: boolean } = {}): () => void {
+  attach(source: LiveSource, options: { gyro?: boolean; gyroSmoothingMs?: number; autoSkin?: boolean } = {}): () => void {
     this.detach();
     this.pause();
     this.unsubscribe?.();
@@ -433,7 +433,7 @@ export class CubePlayer extends ElementBase {
         if (e.reason !== "move") r()?.setState(e.state);
       }),
     ];
-    if (options.gyro ?? true) offs.push(source.on("orientation", (q) => r()?.setOrientation(q, options.gyroSmoothing ?? 0.6)));
+    if (options.gyro ?? true) offs.push(source.on("orientation", (q) => r()?.setOrientation(q, options.gyroSmoothingMs ?? GYRO_SMOOTHING_MS)));
     this.liveOff = () => offs.forEach((off) => off());
     return () => this.detach();
   }

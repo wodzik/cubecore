@@ -23,7 +23,7 @@ r.setState(applyMoves(solvedState(), "R U R'"));
 await r.animate(parseAlg("U'")[0]);                // one move, animated
 r.showPartial(state, move, 0.4);                   // a move 40 % done (scrubbing)
 r.setMask(cfopMask("oll"));                        // see core.md → Masks
-r.setOrientation(gyroQuaternion, 0.2);             // a smart cube's gyro; null to stop
+r.setOrientation(gyroQuaternion, 70);              // a smart cube's gyro, eased with a 70 ms time constant; null to stop
 r.setExplode(0.3);
 const png = r.snapshot();                          // a data URL of the current frame
 r.dispose();                                       // frees the WebGL context

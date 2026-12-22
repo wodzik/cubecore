@@ -58,6 +58,7 @@ import { loadModel, readyModel } from "./build/models";
 import { PLACEMENTS, stickerFaceOf } from "./pieceModels";
 import { type BackView, backPosition, viewports } from "./viewports";
 import { type ArrowStyle, ARROW_REACH, ARROW_SPEED, arrowCentre, buildArrows, disposeArrows, moveArrows } from "./arrows";
+import { FIRST_FRAME_MS, smoothingStep } from "./smoothing";
 
 export interface CameraOptions {
   /** Degrees above the horizon. */
@@ -139,7 +140,10 @@ export class CubeRenderer {
   private arrowRoom = false;
   private arrows: { arrows: TurnArrow[]; style: ArrowStyle; group: Group | null; key: string; since: number } | null = null;
   private targetOrientation = new Quaternion();
-  private orientationSmoothing = 0;
+  /** Gyro smoothing's time constant (ms; 0 = snap) — see smoothing.ts. */
+  private orientationTauMs = 0;
+  /** The last frame of an ease in progress (null: none — the next starts afresh). */
+  private orientationLastFrame: number | null = null;
 
   constructor(private readonly container: HTMLElement, options: RendererOptions = {}) {
     this.baseSkin = options.skin ?? SKINS.default;
@@ -272,13 +276,14 @@ export class CubeRenderer {
 
   /**
    * Orientation of the whole cube, e.g. from a smart cube's gyroscope.
-   * `smoothing` 0..1 eases towards the target each frame (0 = snap).
-   * Pass null to reset.
+   * `smoothingMs`: the time constant it eases towards the target with, at any
+   * frame rate (0 = snap; gyro ~70). Pass null to reset.
    */
-  setOrientation(q: Quat | null, smoothing = 0): void {
+  setOrientation(q: Quat | null, smoothingMs = 0): void {
     this.targetOrientation.set(q?.x ?? 0, q?.y ?? 0, q?.z ?? 0, q?.w ?? 1).normalize();
-    this.orientationSmoothing = Math.min(Math.max(smoothing, 0), 0.99);
-    if (this.orientationSmoothing === 0) {
+    this.orientationTauMs = Math.max(smoothingMs, 0);
+    if (this.orientationTauMs === 0) {
+      this.orientationLastFrame = null;
       this.root.quaternion.copy(this.targetOrientation);
       this.placeArrows();
     }
@@ -625,10 +630,16 @@ export class CubeRenderer {
       again = this.active !== null || this.queue.length > 0;
     }
 
-    if (this.orientationSmoothing > 0 && !this.root.quaternion.equals(this.targetOrientation)) {
-      this.root.quaternion.slerp(this.targetOrientation, 1 - this.orientationSmoothing);
-      if (this.root.quaternion.angleTo(this.targetOrientation) < 1e-4) this.root.quaternion.copy(this.targetOrientation);
-      else again = true;
+    if (this.orientationTauMs > 0 && !this.root.quaternion.equals(this.targetOrientation)) {
+      const dt = this.orientationLastFrame === null ? FIRST_FRAME_MS : now - this.orientationLastFrame;
+      this.root.quaternion.slerp(this.targetOrientation, smoothingStep(dt, this.orientationTauMs));
+      if (this.root.quaternion.angleTo(this.targetOrientation) < 1e-4) {
+        this.root.quaternion.copy(this.targetOrientation);
+        this.orientationLastFrame = null;
+      } else {
+        this.orientationLastFrame = now;
+        again = true;
+      }
       this.placeArrows();
     }
 

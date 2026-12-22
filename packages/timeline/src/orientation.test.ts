@@ -35,4 +35,16 @@ describe("gyro track", () => {
     back.forEach((x, i) => expect(Math.abs(yawOf(x.q) - yawOf(s[i].q))).toBeLessThan(0.02));
     expect(() => decodeOrientations(bytes.slice(0, 20))).toThrow();
   });
+
+  it("a gap over 65 s keeps the times after it", () => {
+    const s = [
+      { t: 0, q: yaw(0) },
+      { t: 80_000, q: yaw(10) },
+      { t: 80_100, q: yaw(20) },
+    ];
+    const back = decodeOrientations(encodeOrientations(s));
+    expect(back.at(-2)!.t).toBe(80_000);
+    expect(back.at(-1)!.t).toBe(80_100);
+    expect(yawOf(orientationAt(back, 40_000)!)).toBeCloseTo(0, 1);
+  });
 });

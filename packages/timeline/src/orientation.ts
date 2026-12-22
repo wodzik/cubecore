@@ -68,8 +68,16 @@ const HEADER = 9; // version u8, first t int32, count u32
 const SAMPLE = 10; // Δt u16, x y z w int16
 const Q = 32767;
 
-/** Samples → bytes (times rounded to ms; a gap over 65 s is shortened to that). */
-export function encodeOrientations(samples: readonly OrientationSample[]): Uint8Array {
+const MAX_DT = 65535;
+
+/** Samples → bytes (times rounded to ms; a gap over 65 s is bridged by repeats of the sample before it). */
+export function encodeOrientations(input: readonly OrientationSample[]): Uint8Array {
+  const samples: OrientationSample[] = [];
+  for (const s of input) {
+    const last = samples[samples.length - 1];
+    if (last) for (let t = Math.round(last.t) + MAX_DT; t < Math.round(s.t); t += MAX_DT) samples.push({ t, q: last.q });
+    samples.push(s);
+  }
   const bytes = new Uint8Array(HEADER + samples.length * SAMPLE);
   const view = new DataView(bytes.buffer);
   view.setUint8(0, VERSION);
@@ -79,8 +87,9 @@ export function encodeOrientations(samples: readonly OrientationSample[]): Uint8
   samples.forEach((s, i) => {
     const t = Math.round(s.t);
     const at = HEADER + i * SAMPLE;
-    view.setUint16(at, Math.min(65535, Math.max(0, t - prev)), true);
-    prev += Math.min(65535, Math.max(0, t - prev));
+    const dt = Math.min(MAX_DT, Math.max(0, t - prev));
+    view.setUint16(at, dt, true);
+    prev += dt;
     const l = Math.hypot(s.q.x, s.q.y, s.q.z, s.q.w) || 1;
     view.setInt16(at + 2, Math.round((s.q.x / l) * Q), true);
     view.setInt16(at + 4, Math.round((s.q.y / l) * Q), true);

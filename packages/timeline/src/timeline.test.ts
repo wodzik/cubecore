@@ -183,4 +183,12 @@ describe("compressPauses", async () => {
     expect(c.moves.map((m) => m.t)).toEqual([1000, 1200, 2200]);
     expect(c.totalMs).toBe(3200);
   });
+
+  it("a gyro track keeps time with the moves (squeezed inside a long pause)", () => {
+    const q = { x: 0, y: 0, z: 0, w: 1 };
+    const rec = { ...recording("", [["R", 3000], ["U", 3200], ["F", 9000]], 12000), orientations: [-200, 0, 1500, 3000, 3100, 6100, 9000, 10000].map((t) => ({ t, q })) };
+    const c = compressPauses(rec, 1000);
+    // R at 3000 → 1000, U 3200 → 1200, F 9000 → 2200; the pause before F (5800 ms) squeezed to 1000.
+    expect(c.orientations!.map((o) => Math.round(o.t))).toEqual([-200, 0, 500, 1000, 1100, 1200 + Math.round((2900 * 1000) / 5800), 2200, 2200 + Math.round((1000 * 1000) / 3000)]);
+  });
 });

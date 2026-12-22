@@ -156,13 +156,32 @@ export class ReplayClock {
 export function compressPauses(rec: Recording, maxPauseMs: number): Recording {
   let removed = 0;
   let prev = 0;
+  // Each long pause [from, to] becomes [from − removed before, + maxPauseMs]: times inside it are squeezed in proportion.
+  const squeezed: { from: number; to: number; before: number }[] = [];
+  const pause = (from: number, to: number) => {
+    if (to - from <= maxPauseMs) return;
+    squeezed.push({ from, to, before: removed });
+    removed += to - from - maxPauseMs;
+  };
   const moves = rec.moves.map((m) => {
-    const gap = m.t - prev;
+    pause(prev, m.t);
     prev = m.t;
-    if (gap > maxPauseMs) removed += gap - maxPauseMs;
     return { move: m.move, t: m.t - removed };
   });
-  const tail = rec.totalMs - prev;
-  if (tail > maxPauseMs) removed += tail - maxPauseMs;
-  return { scramble: rec.scramble, moves, totalMs: rec.totalMs - removed };
+  pause(prev, rec.totalMs);
+  const out: Recording = { scramble: rec.scramble, moves, totalMs: rec.totalMs - removed };
+  if (rec.orientations) {
+    // The gyro track keeps time with the moves.
+    const at = (t: number) => {
+      let shift = 0;
+      for (const p of squeezed) {
+        if (t <= p.from) break;
+        if (t < p.to) return t - p.before - ((t - p.from) * (p.to - p.from - maxPauseMs)) / (p.to - p.from);
+        shift = p.before + (p.to - p.from - maxPauseMs);
+      }
+      return t - shift;
+    };
+    out.orientations = rec.orientations.map((o) => ({ t: at(o.t), q: o.q }));
+  }
+  return out;
 }

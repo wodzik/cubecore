@@ -54,7 +54,7 @@ import { type Frame, type Mask, type Method, type Move, type State, type TurnArr
 import { renderSvg } from "@cubecore/image";
 import { type ArrowStyle, type BackView, CubeRenderer, GYRO_SMOOTHING_MS, showPosition } from "@cubecore/render";
 import { SKINS, type Skin, type Theme } from "@cubecore/skin";
-import { type Position, type Recording, ReplayClock, type Segment, compressPauses, moveWindows, segmentAt, segmentPlayed, stageSegments } from "@cubecore/timeline";
+import { type Position, type Recording, ReplayClock, orientationAt, type Segment, compressPauses, moveWindows, segmentAt, segmentPlayed, stageSegments } from "@cubecore/timeline";
 import { type Marker, formatTime, fraction, segmentLines, segmentText, startMoves, stepTime, tempoRecording } from "./model";
 import { ICONS, STYLES } from "./styles";
 import { ElementBase } from "./base";
@@ -522,9 +522,21 @@ export class CubePlayer extends ElementBase {
   /** Play / pause icon currently shown (null: not drawn yet). */
   private shownPlaying: boolean | null = null;
 
+  /** The recording's gyro track is turning the cube (so a recording without one puts it back). */
+  private trackShown = false;
+
   private onTime(time: number, pos: Position): void {
     this.lastPos = pos;
     if (this._renderer) showPosition(this._renderer, this.start, this.rec.moves.map((m) => m.move), pos, spinsAfter(solvedState(), this.startMoves));
+    // A gyro track: the cube as it was held at this moment (no easing — a seek lands on it).
+    const track = this.rec.orientations;
+    if (this._renderer && !this.liveOff && track?.length) {
+      this._renderer.setOrientation(orientationAt(track, time));
+      this.trackShown = true;
+    } else if (this._renderer && this.trackShown) {
+      this._renderer.setOrientation(null);
+      this.trackShown = false;
+    }
     this.redraw();
     this.updateUi(time);
     this.dispatchEvent(new CustomEvent("timeupdate", { detail: { time, duration: this.duration, applied: pos.applied } }));

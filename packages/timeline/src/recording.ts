@@ -5,6 +5,7 @@
  */
 
 import { type Move, parseAlg } from "@cubecore/core";
+import type { OrientationSample } from "./orientation";
 
 export interface TimedMove {
   move: Move;
@@ -17,6 +18,8 @@ export interface Recording {
   moves: TimedMove[];
   /** Final time in ms (≥ the last move's t). */
   totalMs: number;
+  /** Gyro track: the cube as held through the solve (a replay turns the whole cube with it). */
+  orientations?: OrientationSample[];
 }
 
 /** Convenience builder: `recording("R U", [["R", 120], ["U'", 300]], 450)`. */

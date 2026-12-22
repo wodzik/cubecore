@@ -18,6 +18,25 @@ const live: Recording = { scramble: parseAlg(scramble), moves, totalMs };
 
 Smart cubes report a move when it's done, so `t` is when it finished.
 
+## Gyro track
+
+The cube as held through the solve: the orientations a live view is given
+(`session.on("orientation")`), each with its time (it may start before 0).
+`<cube-player>` turns the whole cube with it at every moment of a replay,
+seeks included, so the moves are then the physical faces (no x / y / z).
+
+```ts
+import { encodeOrientations, decodeOrientations, orientationAt } from "@wodzik/cubecore/timeline";
+
+const track: OrientationSample[] = [];
+session.on("orientation", (q) => track.push({ t: performance.now() - startedAt, q }));
+player.recording = { scramble, moves, totalMs, orientations: track };
+
+orientationAt(track, 1234);          // slerped between neighbours
+const bytes = encodeOrientations(track); // 10 bytes a sample (Δt ms + 4 × int16)
+decodeOrientations(bytes);           // back
+```
+
 ## Stage timings
 
 ```ts

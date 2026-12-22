@@ -111,3 +111,50 @@ describe("GripRecorder", () => {
     rec.stop();
   });
 });
+
+describe("a quick tilt and back", () => {
+  const at = (text: string, ms: number[]): TimedMove[] => text.split(" ").map((move, i) => ({ move, t: ms[i] }));
+  const text = (moves: TimedMove[], start: string, rotations: Parameters<typeof heldTokens>[2]) =>
+    heldTokens(moves, start, rotations)
+      .map((t) => (t.kind === "rotation" ? `(${t.move})` : t.move))
+      .join(" ");
+
+  it("isn't a rotation: its moves are named as before it (real solves)", () => {
+    // R U' R' tilted for the next case: AUF and the case's F, not "x' F D x".
+    expect(text(at("L D' L' D F L D' L'", [0, 160, 260, 1240, 1570, 1730, 1830, 1940]), "z2", [
+      { after: 3, t: 620, move: "x'" },
+      { after: 5, t: 1370, move: "x" },
+    ])).toBe("R U' R' U F R U' R'");
+    // With a face turn it read as a wide move: "R (x') r U L'".
+    expect(text(at("F' D' F B D B'", [0, 200, 380, 3560, 3760, 3940]), "x2 y", [
+      { after: 3, t: 3153, move: "x'" },
+      { after: 4, t: 3632, move: "x" },
+    ])).toBe("R' U' R L U L'");
+  });
+
+  it("r U' r' stays: both rotations are its wide moves'", () => {
+    // r = L + x, r' = L' + x'
+    expect(text(at("L F' L'", [0, 200, 400]), "", [
+      { after: 1, t: 20, move: "x" },
+      { after: 3, t: 420, move: "x'" },
+    ])).toBe("r U' r'");
+  });
+
+  const pair = (move: string, back: string, ms = 600) => [
+    { after: 1, t: 100, move },
+    { after: 2, t: 100 + ms, move: back },
+  ];
+  it("a y and back, a slower one, one over more moves, one that ends elsewhere are rotations", () => {
+    const moves = at("U D U", [0, 400, 2000]);
+    expect(text(moves, "", pair("y", "y'"))).toBe("U (y) D (y') U");
+    expect(text(moves, "", pair("x", "x'", 1301))).toContain("(x)");
+    expect(text(moves, "", pair("x", "x'", 1300))).not.toContain("(x)");
+    expect(text(moves, "", pair("x", "z'"))).toContain("(x)");
+    expect(
+      text(at("U D U D U", [0, 200, 400, 600, 800]), "", [
+        { after: 1, t: 100, move: "x" },
+        { after: 4, t: 700, move: "x'" },
+      ])
+    ).toContain("(x)");
+  });
+});

@@ -66,7 +66,7 @@ export function heldMove(move: string, grip: Grip): string {
  * in (`startRotation` from white top / green front — U up, F front — then
  * the rotations), rotations between them (back-to-back ones combined: y y =
  * y2, y y' = nothing), and slices / wide moves read from face moves with
- * the core's rotation.
+ * the core's rotation. A quick tilt (x or z) and back isn't a rotation.
  */
 export interface HeldOptions {
   /**
@@ -88,9 +88,43 @@ export const DEFAULT_SLICES: readonly string[] = ["M", "S"];
 
 export function heldTokens(moves: readonly TimedMove[], startRotation: string, rotations: readonly RotationRecord[], options: HeldOptions = {}): HeldToken[] {
   const allowed = new Set([...(options.wide ?? DEFAULT_WIDE), ...(options.slices ?? DEFAULT_SLICES)]);
+  let rots = [...rotations].sort((a, b) => a.after - b.after || a.t - b.t);
+  for (;;) {
+    const { tokens, standing } = readTokens(moves, startRotation, rots, allowed);
+    // One at a time: without it the moves around it may read differently.
+    const tilt = rots.findIndex((r, i) => i + 1 < rots.length && isQuickTilt(r, rots[i + 1]) && (standing.has(r) || standing.has(rots[i + 1])));
+    if (tilt < 0) return tokens;
+    rots = rots.filter((_, i) => i !== tilt && i !== tilt + 1);
+  }
+}
+
+/** A cube tilted (x or z) and back within this long (ms), with one or two moves made meanwhile … */
+const TILT_MS = 1300;
+const TILT_MOVES = 2;
+
+/**
+ * … was tipped to look at it, not rotated: its moves keep the names of the grip before. (With no
+ * move in between the two cancel out anyway.) Not a y: that's a regrip however short. Read as
+ * parts of slices / wide moves both (r U' r'), the two are real — see heldTokens.
+ */
+const isQuickTilt = (there: RotationRecord, back: RotationRecord): boolean =>
+  /^[xz]'?$/.test(there.move) &&
+  back.move === (there.move.endsWith("'") ? there.move[0] : `${there.move}'`) &&
+  back.after > there.after &&
+  back.after - there.after <= TILT_MOVES &&
+  back.t - there.t <= TILT_MS;
+
+/** The tokens with every rotation taken as real, and the rotations not read as part of a slice / wide move. */
+function readTokens(
+  moves: readonly TimedMove[],
+  startRotation: string,
+  rotations: readonly RotationRecord[],
+  allowed: ReadonlySet<string>
+): { tokens: HeldToken[]; standing: Set<RotationRecord> } {
   let grip = rotateGrip(IDENTITY_GRIP, startRotation);
-  const rots = snapToSlices(moves, grip, [...rotations].sort((a, b) => a.after - b.after || a.t - b.t), allowed);
+  const rots = snapToSlices(moves, grip, rotations, allowed);
   const tokens: HeldToken[] = [];
+  const madeOf = new Map<HeldToken, RotationRecord[]>();
   let r = 0;
   for (let i = 0; i <= moves.length; i++) {
     let target = grip;
@@ -98,17 +132,24 @@ export function heldTokens(moves: readonly TimedMove[], startRotation: string, r
     // rotation — timed by the first: that's when it began (a slice's rotation
     // then still sits with its face moves).
     let t: number | null = null;
-    while (r < rots.length && rots[r].after <= i) {
-      target = rotateGrip(target, rots[r].move);
-      t ??= rots[r].t;
+    const here: RotationRecord[] = [];
+    while (r < rots.length && rots[r].record.after <= i) {
+      target = rotateGrip(target, rots[r].record.move);
+      t ??= rots[r].record.t;
+      here.push(rots[r].of);
       r++;
     }
     const net = rotationBetween(grip, target);
-    if (net) tokens.push({ kind: "rotation", move: net, t: t ?? 0, after: i });
+    if (net) {
+      const token: HeldToken = { kind: "rotation", move: net, t: t ?? 0, after: i };
+      tokens.push(token);
+      madeOf.set(token, here);
+    }
     grip = target;
     if (i < moves.length) tokens.push({ kind: "move", move: heldMove(moves[i].move, grip), t: moves[i].t, index: i });
   }
-  return mergeSlicesAndWides(tokens, allowed);
+  const merged = mergeSlicesAndWides(tokens, allowed);
+  return { tokens: merged, standing: new Set(merged.flatMap((token) => madeOf.get(token) ?? [])) };
 }
 
 // ─── slices and wide moves ──────────────────────────────────────────────
@@ -164,10 +205,15 @@ function axisRun(moves: readonly TimedMove[], from: number, dir: 1 | -1, onAxis:
  * slice's signature (both faces of the axis) is trusted: one face and a
  * rotation could as well be a face turn and a real regrip.
  */
-function snapToSlices(moves: readonly TimedMove[], startGrip: Grip, rotations: RotationRecord[], allowed: ReadonlySet<string>): RotationRecord[] {
+function snapToSlices(
+  moves: readonly TimedMove[],
+  startGrip: Grip,
+  rotations: readonly RotationRecord[],
+  allowed: ReadonlySet<string>
+): { record: RotationRecord; of: RotationRecord }[] {
   let grip = startGrip;
-  const out = rotations.map((r) => ({ ...r }));
-  for (const r of out) {
+  const out = rotations.map((of) => ({ record: { ...of }, of }));
+  for (const { record: r } of out) {
     const faces = AXIS_FACES[r.move[0]];
     if (faces && !/\s/.test(r.move)) {
       const physical = faces.map((f) => grip.face[f]);
@@ -191,7 +237,7 @@ function snapToSlices(moves: readonly TimedMove[], startGrip: Grip, rotations: R
     }
     grip = rotateGrip(grip, r.move);
   }
-  return out.sort((a, b) => a.after - b.after || a.t - b.t);
+  return out.sort((a, b) => a.record.after - b.record.after || a.record.t - b.record.t);
 }
 
 /** A rotation and the face moves around it that make a slice / wide move → that move. */

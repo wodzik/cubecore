@@ -157,4 +157,57 @@ describe("a quick tilt and back", () => {
       ])
     ).toContain("(x)");
   });
+
+  it("a wide move or slice that opens it is real", () => {
+    // r U', then a tilt round one move.
+    expect(text(at("L F' U", [0, 200, 600]), "", [
+      { after: 1, t: 20, move: "x" },
+      { after: 2, t: 400, move: "x'" },
+      { after: 3, t: 800, move: "x" },
+    ])).toBe("r U' B");
+    // S, a move, then a regrip back; r the same.
+    expect(text(at("F' B U", [0, 20, 300]), "", [
+      { after: 2, t: 40, move: "z" },
+      { after: 3, t: 600, move: "z'" },
+    ])).toBe("S R (z')");
+    expect(text(at("L F'", [0, 200]), "", [
+      { after: 1, t: 20, move: "x" },
+      { after: 2, t: 700, move: "x'" },
+    ])).toBe("r U' (x')");
+  });
+
+  it("a wobble at one place is its net rotation: one that lasts stays", () => {
+    expect(text(at("U D U", [0, 400, 2000]), "", [
+      { after: 1, t: 100, move: "x" },
+      { after: 2, t: 500, move: "x'" },
+      { after: 2, t: 600, move: "x" },
+    ])).toBe("U (x) F B");
+    expect(text(at("U D U", [0, 400, 2000]), "", [
+      { after: 1, t: 100, move: "x" },
+      { after: 1, t: 150, move: "x" },
+      { after: 2, t: 500, move: "x'" },
+    ])).toBe("U (x2) U (x') B");
+  });
+
+  it("a tilt after a wobble, and one right after a regrip", () => {
+    expect(text(at("F' D' F B D B'", [0, 200, 380, 3560, 3760, 3940]), "x2 y", [
+      { after: 3, t: 1503, move: "x'" },
+      { after: 3, t: 2193, move: "x" },
+      { after: 3, t: 3153, move: "x'" },
+      { after: 4, t: 3632, move: "x" },
+    ])).toBe("R' U' R L U L'");
+    expect(text(at("U D U", [0, 1400, 2000]), "", [
+      { after: 1, t: 200, move: "y" },
+      { after: 1, t: 1200, move: "x'" },
+      { after: 2, t: 1800, move: "x" },
+    ])).toBe("U (y) D U");
+  });
+
+  it("wide moves and slices not shown as such are still not tilts", () => {
+    const tokens = heldTokens(at("L F' L'", [0, 200, 400]), "", [
+      { after: 1, t: 20, move: "x" },
+      { after: 3, t: 420, move: "x'" },
+    ], { wide: [] });
+    expect(tokens.map((t) => t.move).join(" ")).toBe("L x U' L' x'");
+  });
 });

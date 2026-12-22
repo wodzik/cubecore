@@ -88,31 +88,86 @@ export const DEFAULT_SLICES: readonly string[] = ["M", "S"];
 
 export function heldTokens(moves: readonly TimedMove[], startRotation: string, rotations: readonly RotationRecord[], options: HeldOptions = {}): HeldToken[] {
   const allowed = new Set([...(options.wide ?? DEFAULT_WIDE), ...(options.slices ?? DEFAULT_SLICES)]);
-  let rots = [...rotations].sort((a, b) => a.after - b.after || a.t - b.t);
-  for (;;) {
-    const { tokens, standing } = readTokens(moves, startRotation, rots, allowed);
-    // One at a time: without it the moves around it may read differently.
-    const tilt = rots.findIndex((r, i) => i + 1 < rots.length && isQuickTilt(r, rots[i + 1]) && (standing.has(r) || standing.has(rots[i + 1])));
-    if (tilt < 0) return tokens;
-    rots = rots.filter((_, i) => i !== tilt && i !== tilt + 1);
-  }
+  const inOrder = [...rotations].sort((a, b) => a.after - b.after || a.t - b.t);
+  return readTokens(moves, startRotation, withoutTilts(moves, startRotation, inOrder), allowed).tokens;
 }
 
 /** A cube tilted (x or z) and back within this long (ms), with one or two moves made meanwhile … */
 const TILT_MS = 1300;
 const TILT_MOVES = 2;
 
+/** The rotations at one place among the moves, as one. */
+interface NetRotation {
+  after: number;
+  /** When it began: a wobble there and back before it doesn't count. */
+  t: number;
+  move: string;
+  of: readonly RotationRecord[];
+}
+
+function netOf(of: readonly RotationRecord[]): NetRotation {
+  let grip = IDENTITY_GRIP;
+  let t = of[0].t;
+  for (const r of of) {
+    if (grip.id === IDENTITY_GRIP.id) t = r.t;
+    grip = rotateGrip(grip, r.move);
+  }
+  return { after: of[0].after, t, move: rotationBetween(IDENTITY_GRIP, grip), of };
+}
+
+/** Place by place — a regrip (y) and an x / z at one place as two: the one can be real and the other a tilt. */
+function netRotations(rotations: readonly RotationRecord[]): NetRotation[] {
+  const places: RotationRecord[][] = [];
+  for (const r of rotations) {
+    if (places.at(-1)?.[0].after === r.after) places.at(-1)!.push(r);
+    else places.push([r]);
+  }
+  return places
+    .flatMap((of) => {
+      const net = netOf(of);
+      if (!net.move.includes(" ")) return [net];
+      for (let k = 1; k < of.length; k++) {
+        const parts = [netOf(of.slice(0, k)), netOf(of.slice(k))];
+        const [a, b] = parts.map((p) => p.move);
+        if ((/^y['2]?$/.test(a) && /^[xz]'?$/.test(b)) || (/^[xz]'?$/.test(a) && /^y['2]?$/.test(b))) return parts;
+      }
+      return [net];
+    })
+    .filter((n) => n.move !== "");
+}
+
 /**
  * … was tipped to look at it, not rotated: its moves keep the names of the grip before. (With no
- * move in between the two cancel out anyway.) Not a y: that's a regrip however short. Read as
- * parts of slices / wide moves both (r U' r'), the two are real — see heldTokens.
+ * move in between the two cancel out anyway.) Not a y: that's a regrip however short.
  */
-const isQuickTilt = (there: RotationRecord, back: RotationRecord): boolean =>
+const isQuickTilt = (there: NetRotation, back: NetRotation): boolean =>
   /^[xz]'?$/.test(there.move) &&
   back.move === (there.move.endsWith("'") ? there.move[0] : `${there.move}'`) &&
-  back.after > there.after &&
   back.after - there.after <= TILT_MOVES &&
   back.t - there.t <= TILT_MS;
+
+/**
+ * The rotations without the quick tilts. A slice / wide move comes first: one that opens the pair
+ * is real (r, a move, x'). One that would close it isn't — a face turn made as the cube comes
+ * back reads as a wide move (R, x', then L with the x: not an r).
+ */
+function withoutTilts(moves: readonly TimedMove[], startRotation: string, rotations: readonly RotationRecord[]): readonly RotationRecord[] {
+  // Which rotations are moves' own doesn't depend on which the caller wants shown.
+  const all = new Set([...DEFAULT_WIDE, ...DEFAULT_SLICES]);
+  let rots = rotations;
+  for (;;) {
+    const nets = netRotations(rots);
+    const pairs = nets.slice(1).map((back, i) => [nets[i], back] as const).filter(([there, back]) => isQuickTilt(there, back));
+    if (!pairs.length) return rots;
+    const { standing } = readTokens(moves, startRotation, rots, all);
+    const stands = (n: NetRotation) => n.of.some((r) => standing.has(r));
+    const tilt = pairs.find(([there, back]) => stands(there) && stands(back)) ?? pairs.find(([there]) => stands(there));
+    if (!tilt) return rots;
+    // One at a time: without it the moves around it may read differently.
+    const gone = new Set([...tilt[0].of, ...tilt[1].of]);
+    rots = rots.filter((r) => !gone.has(r));
+  }
+}
 
 /** The tokens with every rotation taken as real, and the rotations not read as part of a slice / wide move. */
 function readTokens(

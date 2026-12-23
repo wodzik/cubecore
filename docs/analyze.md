@@ -29,7 +29,7 @@ The last layer goes by OLL + PLL algorithms and AUF, with the cases named
 (speedcubedb numbering). Step moves are face turns in the cross grip (ready
 for a smart cube); algorithm steps also carry `alg` as written.
 
-Timing (Apple Silicon): the first analysis builds the F2L tables (~10–20 s,
+Timing (Apple Silicon): the first analysis builds the F2L tables (~3 s,
 then kept in IndexedDB by the worker); after that all six colours take
 ~0.5 s with `"optimal"`, ~50 ms with `"algorithms"`. Use the worker:
 
@@ -54,7 +54,8 @@ second square and the rest of the second block, each optimal keeping what's
 built) — any face turns, so shorter than the usual ⟨R, r, U, M⟩ style; CMLL
 by its algorithm (named, speedcubedb); LSE optimal in M and U from an exact
 table (184 320 states, ~1 s to build). Warm: a whole analysis in ~10 ms;
-the first builds the block tables (~12 s, kept in IndexedDB by the worker).
+the first builds the block tables (~2 s, kept in IndexedDB by the worker —
+each method's only when that method is first asked for).
 
 ## ZZ
 

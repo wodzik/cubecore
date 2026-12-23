@@ -89,24 +89,30 @@ function groupTable(pieces: readonly Piece[], goals?: readonly (readonly number[
     dist[start] = 0;
     queue[tail++] = start;
   }
-  const vals = new Int32Array(k);
+  // The index in two parts (the first three pieces, the rest): where a move takes each part is
+  // looked up whole, instead of piece by piece.
+  const split = Math.min(3, k);
+  const lowSize = 24 ** split;
+  const part = (from: number, to: number) => {
+    const n = 24 ** (to - from);
+    const out = new Int32Array(n * N_MOVES);
+    for (let i = 0; i < n; i++)
+      for (const m of usable) {
+        let idx = 0;
+        for (let p = from, t = i; p < to; p++, t = Math.floor(t / 24)) idx += tables[p][(t % 24) * N_MOVES + m] * scales[p];
+        out[i * N_MOVES + m] = idx;
+      }
+    return out;
+  };
+  const low = part(0, split);
+  const high = part(split, k);
   while (head < tail) {
     const s = queue[head++];
-    let t = s;
-    for (let i = 0; i < k; i++) {
-      const q = (t / 24) | 0;
-      vals[i] = t - q * 24;
-      t = q;
-    }
     const d = dist[s] + 1;
+    const h = (s / lowSize) | 0;
+    const l = (s - h * lowSize) * N_MOVES;
     for (const m of usable) {
-      // Only the pieces a move touches change the index: add their differences.
-      let idx = s;
-      for (let i = 0; i < k; i++) {
-        const v = vals[i];
-        const nv = tables[i][v * N_MOVES + m];
-        if (nv !== v) idx += (nv - v) * scales[i];
-      }
+      const idx = low[l + m] + high[h * N_MOVES + m];
       if (dist[idx] < 0) {
         dist[idx] = d;
         queue[tail++] = idx;

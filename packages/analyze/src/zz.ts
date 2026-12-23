@@ -12,7 +12,7 @@
  *   z.best.eoAxis      // the physical faces EO is judged against, e.g. ["F", "B"]
  */
 
-import { FRAMES, type Face, type Frame, type Move, type State, applyMoves, isSolved, moveCount, parseAlg, reframe, solvedState } from "@cubecore/core";
+import { FRAMES, type Face, type Frame, type Move, type StageDef, type State, applyMoves, isSolved, moveCount, parseAlg, reframe, solvedState } from "@cubecore/core";
 import type { F2LSlot } from "@cubecore/cfop";
 import { ZZ_TRAINERS } from "@cubecore/zz";
 import { stageSolver } from "@cubecore/solve";
@@ -49,6 +49,8 @@ export interface ZZAnalysisResult {
 }
 
 const RUL = ["R", "U", "L"] as const;
+/** The stage worth keeping the tables of (the R U L ones build in milliseconds). */
+export const zzStages = (): StageDef[] => [ZZ_TRAINERS.eocross()];
 
 /** EOLine, then the two blocks (R U L) in the better order. */
 export function analyzeZZLine(scrambled: State, face: Face, known: Set<string> | null = null): ZZAnalysis {

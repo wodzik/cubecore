@@ -14,7 +14,7 @@
  * (a slice counts one).
  */
 
-import { FRAMES, type Face, type Frame, type Move, type State, applyMoves, isSolved, moveCount, parseAlg, reframe, simplify, solvedState, toFaceTurns } from "@cubecore/core";
+import { FRAMES, type Face, type Frame, type Move, type StageDef, type State, applyMoves, isSolved, moveCount, parseAlg, reframe, simplify, solvedState, toFaceTurns } from "@cubecore/core";
 import { ROUX_TRAINERS, type RouxSide, cmll as cmllDone, lseEo, recognizeCmll, ulUr } from "@cubecore/roux";
 import { STAGES, lseSolver, stageSolver } from "@cubecore/solve";
 import { rotationFor } from "./rotations";
@@ -54,6 +54,8 @@ export interface RouxAnalysisResult {
 
 const FB_FIXED = { ...ROUX_TRAINERS.fb(), name: "roux-fb-fixed", neutral: undefined };
 const SIDES: RouxSide[] = ["front", "back"];
+/** The stages an analysis searches (their tables are worth keeping). */
+export const rouxStages = (): StageDef[] => [FB_FIXED, ...SIDES.map((side) => ROUX_TRAINERS.ss(side)), STAGES["roux-blocks"]()];
 
 /** One side (and its best bottom, out of `bottoms` if given): the whole way through, as held. */
 export function analyzeRouxSide(scrambled: State, side: Face, known: Set<string> | null = null, bottoms?: readonly Face[]): RouxAnalysis {

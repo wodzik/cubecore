@@ -1,21 +1,27 @@
 /**
- * The analyser in a Web Worker (the F2L tables build here, once, ~10 s;
- * then an analysis of all six cross colours takes ~0.5 s optimal / ~50 ms
- * by algorithms). Use it through `createAnalyzerWorker()`.
+ * The analyser in a Web Worker. Each method's tables are built when it's
+ * first asked for (CFOP's a few seconds, once per device; then an analysis of
+ * all six cross colours takes ~0.5 s optimal / ~50 ms by algorithms). Use it through `createAnalyzerWorker()`.
  */
 
-import { ROUX_TRAINERS } from "@cubecore/roux";
-import { STAGES, indexedDbTableStore, preloadStageTables } from "@cubecore/solve";
-import { type AnalyzeOptions, type RouxAnalyzeOptions, type ZZAnalyzeOptions, analyzeRoux, analyzeScramble, analyzeZZ, f2lStage } from "./index";
-import { ZZ_TRAINERS } from "@cubecore/zz";
+import { type StageDef } from "@cubecore/core";
+import { indexedDbTableStore, preloadStageTables } from "@cubecore/solve";
+import { type AnalyzeOptions, type RouxAnalyzeOptions, type ZZAnalyzeOptions, analyzeRoux, analyzeScramble, analyzeZZ, f2lStage, rouxStages, zzStages } from "./index";
 
-// The tables (CFOP: cross + each pair piece; Roux: blocks, squares) survive reloads in IndexedDB: built once per device.
-const STAGE_TABLES = [f2lStage(["FR", "FL", "BL", "BR"]), ZZ_TRAINERS.eocross(), ROUX_TRAINERS.fb(), ROUX_TRAINERS.ss("front"), ROUX_TRAINERS.ss("back"), STAGES["roux-blocks"]()];
-const ready = typeof indexedDB !== "undefined" ? preloadStageTables(STAGE_TABLES, indexedDbTableStore()).catch(() => undefined) : Promise.resolve();
+type Method = "cfop" | "roux" | "zz";
+/** Kept in IndexedDB: built once per device, and only for the methods used. */
+const STAGE_TABLES: Record<Method, () => StageDef[]> = { cfop: () => [f2lStage(["FR", "FL", "BL", "BR"])], roux: rouxStages, zz: zzStages };
+const store = typeof indexedDB !== "undefined" ? indexedDbTableStore() : null;
+const loading = new Map<Method, Promise<void>>();
+function tablesFor(method: Method): Promise<void> {
+  let p = loading.get(method);
+  if (!p) loading.set(method, (p = store ? preloadStageTables(STAGE_TABLES[method](), store).catch(() => undefined) : Promise.resolve()));
+  return p;
+}
 
 type Request = {
   id: number;
-  method?: "cfop" | "roux" | "zz";
+  method?: Method;
   scramble: string | number[];
   /** Options of the method asked for (CFOP / Roux / ZZ). */
   options: Record<string, unknown> & { known?: string[] };
@@ -24,7 +30,7 @@ declare const self: { onmessage: ((e: MessageEvent<Request>) => void) | null; po
 
 self.onmessage = async (e) => {
   const { id, scramble, options, method } = e.data;
-  await ready;
+  await tablesFor(method ?? "cfop");
   try {
     const input = typeof scramble === "string" ? scramble : Uint8Array.from(scramble);
     self.postMessage({

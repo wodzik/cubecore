@@ -21,6 +21,8 @@ export interface PictureOptions {
   camera?: Partial<CameraOptions>;
   /** Turn the whole cube (e.g. as held: white down) — see CubeRenderer.setOrientation. */
   orientation?: { x: number; y: number; z: number; w: number } | null;
+  /** 2: the state's corners alone, as a 2x2 (see CubeRenderer's cubeSize). Default 3. */
+  cubeSize?: 2 | 3;
 }
 
 export class CubePictures {
@@ -44,6 +46,7 @@ export class CubePictures {
     if (skin !== this.skin) r.setSkin((this.skin = skin));
     const theme = options.theme ?? "dark";
     if (theme !== this.theme) r.setTheme((this.theme = theme));
+    if (r.currentCubeSize !== (options.cubeSize ?? 3)) r.setCubeSize(options.cubeSize ?? 3);
     r.setCamera({ latitude: 30, longitude: 35, ...options.camera });
     r.setOrientation(options.orientation ?? null);
     r.setMask(options.mask ?? null);

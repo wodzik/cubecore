@@ -250,7 +250,6 @@ export class CubeRenderer {
     this.requestRender();
   }
 
-  /** Pull the pieces apart to show their shapes: 0 = assembled, ~0.5 = well apart. */
   /** Show a 2x2 or a 3x3 from now on (the state, mask and camera stay). */
   setCubeSize(size: 2 | 3): void {
     if (size === this.cubeSize) return;
@@ -264,6 +263,7 @@ export class CubeRenderer {
     return this.cubeSize;
   }
 
+  /** Pull the pieces apart to show their shapes: 0 = assembled, ~0.5 = well apart. */
   setExplode(amount: number): void {
     this.explode = Math.max(0, amount);
     this.requestRender();

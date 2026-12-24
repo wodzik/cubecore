@@ -51,6 +51,8 @@ URLs, cached by `key` (up to 500 by default; `new CubePictures(size, maxCached)`
 for your own). The `orientation` option turns the whole cube, e.g. to show
 a case as the cube is held.
 
+`cubeSize: 2` in `draw`'s options pictures the state's corners as a 2x2.
+
 ## Turn arrows
 
 Arrows show the next turn on the 3D cube: two per turning layer, on

@@ -10,11 +10,14 @@
  *   orientation gyro, calibrated, ready for CubeRenderer.setOrientation
  *   battery, hardware, disconnect
  *
+ * A 2x2 (`size` 2) is the same session: its state is a State whose corners
+ * are the cube (core's pocket.ts), its moves the same face turns.
+ *
  * Feed the moves to MoveCollapser (written log), OrientationTracker,
  * MethodTracker or a timeline recording as needed.
  */
 
-import { type Move, type State, applyMove, parseAlg, relativeState, solvedState, stateFromFacelets, statesEqual } from "@cubecore/core";
+import { type Move, type State, applyMove, parseAlg, pocketEqual, pocketFromFacelets, pocketNormal, pocketState, relativeState, solvedState, stateFromFacelets, statesEqual } from "@cubecore/core";
 import type { ConnectSmartCubeOptions, SmartCubeCapabilities, SmartCubeCommand, SmartCubeEvent } from "./vendor/smartcube-web-bluetooth";
 import type { Skin } from "@cubecore/skin";
 import { ClockSync } from "./clock";
@@ -28,6 +31,8 @@ export interface CubeConnection {
   readonly deviceMAC: string;
   readonly protocol: { id: string; name: string };
   readonly capabilities: SmartCubeCapabilities;
+  /** Known up front (a simulated cube); else read from the name and the state reports. */
+  readonly size?: CubeSize;
   events$: { subscribe(next: (e: SmartCubeEvent) => void): { unsubscribe(): void } };
   sendCommand(command: SmartCubeCommand): Promise<void>;
   disconnect(): Promise<void>;
@@ -43,6 +48,14 @@ export interface CubeMoveEvent {
   late: boolean;
   /** The state after this move. */
   state: State;
+}
+
+/** The cube's layers a side: a 2x2 or a 3x3. */
+export type CubeSize = 2 | 3;
+
+/** A 2x2 by the name it advertises (GAN 251 UI, MoYu Weipo V5 AI) — before its first state report says so. */
+export function sizeFromName(name: string | undefined): CubeSize {
+  return /^gan(?:251ui|ic251)(?:[_-]|$)/i.test(name ?? "") || /^WCU_MY22_/.test(name ?? "") ? 2 : 3;
 }
 
 export interface HardwareInfo {
@@ -87,6 +100,7 @@ export class SmartCubeSession {
   private readonly lateMs: number;
   private connected = true;
   private moves = 0;
+  private _size: CubeSize;
 
   /** Ask the browser for a cube and connect (needs a user gesture; Chrome / Edge / Bluefy). */
   static async connect(options?: ConnectSmartCubeOptions, session?: SessionOptions): Promise<SmartCubeSession> {
@@ -96,6 +110,7 @@ export class SmartCubeSession {
 
   constructor(private readonly connection: CubeConnection, options: SessionOptions = {}) {
     this.lateMs = options.lateMs ?? 1000;
+    this._size = connection.size ?? sizeFromName(connection.deviceName);
     this.gyro = new GyroCalibrator(typeof options.axes === "string" ? axesFromSpec(options.axes) : (options.axes ?? GAN_AXES));
     const base = typeof options.base === "function" ? options.base({ name: connection.deviceName, mac: connection.deviceMAC ?? null }) : options.base;
     this._base = base ?? null;
@@ -107,7 +122,11 @@ export class SmartCubeSession {
 
   get info() {
     const c = this.connection;
-    return { name: c.deviceName, mac: c.deviceMAC, protocol: c.protocol, capabilities: c.capabilities };
+    return { name: c.deviceName, mac: c.deviceMAC, protocol: c.protocol, capabilities: c.capabilities, size: this._size };
+  }
+  /** 2 for a 2x2: by its name, then by its state reports (24 stickers). */
+  get size(): CubeSize {
+    return this._size;
   }
   get state(): State {
     return this._state;
@@ -237,6 +256,23 @@ export class SmartCubeSession {
     this.emit("state", { state, reason });
   }
 
+  /**
+   * A 2x2's state report. It has no centres, so the report and the tracked
+   * state may be the same cube turned another way (L against R): the tracked
+   * one is kept then.
+   */
+  private onPocketFacelets(reported: State): void {
+    if (this.rebase) {
+      const base = pocketState(baseOf(reported, this._state));
+      this._base = samePocket(base, solvedState()) ? null : base;
+      this.rebase = false;
+      this.emit("base", this._base);
+      return;
+    }
+    const s = this._base ? pocketState(relativeState(reported, this._base)) : reported;
+    if (!samePocket(s, this._state) && !pocketEqual(s, this._state)) this.setState(s, "facelets");
+  }
+
   private onEvent(e: SmartCubeEvent): void {
     switch (e.type) {
       case "MOVE": {
@@ -256,8 +292,14 @@ export class SmartCubeSession {
         break;
       }
       case "FACELETS": {
-        const reported = stateFromFacelets(e.facelets);
+        const pocket = e.facelets.length === 24;
+        const reported = pocket ? pocketFromFacelets(e.facelets) : stateFromFacelets(e.facelets);
         if (!reported) return;
+        this._size = pocket ? 2 : 3;
+        if (pocket) {
+          this.onPocketFacelets(reported);
+          return;
+        }
         if (this.rebase) {
           // First report after "mark solved": the cube's own state then (moves since the mark taken off) is the new "solved".
           const base = baseOf(reported, this._state);
@@ -291,6 +333,9 @@ export class SmartCubeSession {
     }
   }
 }
+
+/** The same 2x2 position, however the cube is turned. */
+const samePocket = (a: State, b: State) => statesEqual(pocketNormal(a), pocketNormal(b));
 
 /**
  * The cube's own state at the mark: `reported` is it with the moves since

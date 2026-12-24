@@ -4,13 +4,14 @@
  * SmartCubeSession(new SimulatedCube())` behaves like a connected cube.
  */
 
-import { type Move, type State, applyMove, faceletsOf, formatMove, parseAlg, solvedState } from "@cubecore/core";
+import { type Move, type State, applyMove, faceletsOf, formatMove, parseAlg, pocketFacelets, solvedState } from "@cubecore/core";
 import type { SmartCubeCommand, SmartCubeEvent } from "./vendor/smartcube-web-bluetooth";
-import type { CubeConnection } from "./session";
+import type { CubeConnection, CubeSize } from "./session";
 import type { Quat } from "./gyro";
 
 export class SimulatedCube implements CubeConnection {
-  readonly deviceName = "Simulated cube";
+  readonly deviceName: string;
+  readonly size: CubeSize;
   readonly deviceMAC = "00:00:00:00:00:00";
   readonly protocol = { id: "simulated", name: "Simulated" };
   readonly capabilities: { gyroscope: boolean; battery: boolean; facelets: boolean; hardware: boolean; reset: boolean };
@@ -22,8 +23,10 @@ export class SimulatedCube implements CubeConnection {
   /** Simulated Bluetooth latency added to local arrival times (ms). */
   latency = 20;
 
-  /** `canReset: false` + `faceletsOnMove: true` behave like a QiYi cube. */
-  constructor(options: { canReset?: boolean; faceletsOnMove?: boolean } = {}) {
+  /** `canReset: false` + `faceletsOnMove: true` behave like a QiYi cube; `size: 2` is a 2x2. */
+  constructor(options: { canReset?: boolean; faceletsOnMove?: boolean; size?: CubeSize } = {}) {
+    this.size = options.size ?? 3;
+    this.deviceName = this.size === 2 ? "Simulated 2x2" : "Simulated cube";
     this.capabilities = { gyroscope: true, battery: true, facelets: true, hardware: true, reset: options.canReset ?? true };
     this.faceletsOnMove = options.faceletsOnMove ?? false;
   }
@@ -54,7 +57,7 @@ export class SimulatedCube implements CubeConnection {
           localTimestamp: options.dropLocalTime ? null : arrived,
           cubeTimestamp: this.cubeClock,
         });
-        if (this.faceletsOnMove) this.emit({ type: "FACELETS", timestamp: arrived, facelets: faceletsOf(this.state) });
+        if (this.faceletsOnMove) this.emit({ type: "FACELETS", timestamp: arrived, facelets: this.facelets() });
       }
     }
   }
@@ -70,7 +73,7 @@ export class SimulatedCube implements CubeConnection {
 
   async sendCommand(command: SmartCubeCommand): Promise<void> {
     const timestamp = performance.now();
-    if (command.type === "REQUEST_FACELETS") this.emit({ type: "FACELETS", timestamp, facelets: faceletsOf(this.state) });
+    if (command.type === "REQUEST_FACELETS") this.emit({ type: "FACELETS", timestamp, facelets: this.facelets() });
     if (command.type === "REQUEST_BATTERY") this.emit({ type: "BATTERY", timestamp, batteryLevel: 87 });
     if (command.type === "REQUEST_HARDWARE") this.emit({ type: "HARDWARE", timestamp, hardwareName: "Simulated", gyroSupported: true });
     if (command.type === "REQUEST_RESET" && this.capabilities.reset) this.state = solvedState();
@@ -78,6 +81,10 @@ export class SimulatedCube implements CubeConnection {
 
   async disconnect(): Promise<void> {
     this.emit({ type: "DISCONNECT", timestamp: performance.now() });
+  }
+
+  private facelets(): string {
+    return this.size === 2 ? pocketFacelets(this.state) : faceletsOf(this.state);
   }
 
   private emit(e: SmartCubeEvent): void {

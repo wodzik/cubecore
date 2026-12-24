@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
-import { applyMoves, formatAlg, isSolved, solvedState, statesEqual } from "@cubecore/core";
+import { applyMoves, formatAlg, isSolved, pocketEqual, solvedState, statesEqual } from "@cubecore/core";
 import { GanGen2ProtocolDriver } from "./vendor/smartcube-web-bluetooth/gan-cube-protocol";
-import { ClockSync, GyroCalibrator, type CubeMoveEvent, SimulatedCube, SmartCubeSession } from "./index";
+import { ClockSync, GyroCalibrator, type CubeMoveEvent, SimulatedCube, SmartCubeSession, sizeFromName } from "./index";
 
 function session() {
   const cube = new SimulatedCube();
@@ -224,5 +224,36 @@ describe("GAN gen2 move intervals", () => {
     // A normal interval stays the cube's own.
     const [c] = await driver.handleStateEvent(null, moveMessage(3, 2, 250));
     expect(c.cubeTimestamp - b.cubeTimestamp).toBe(250);
+  });
+});
+
+describe("a 2x2", () => {
+  it("is told by its name, and by its state reports", () => {
+    expect(sizeFromName("GAN251UI_1A2B")).toBe(2);
+    expect(sizeFromName("WCU_MY22_0F3C")).toBe(2);
+    expect(sizeFromName("GANi3XXX")).toBe(3);
+    expect(new SmartCubeSession(new SimulatedCube()).size).toBe(3);
+    expect(new SmartCubeSession(new SimulatedCube({ size: 2 })).size).toBe(2);
+  });
+
+  it("tracks its moves, and takes the cube's word after a missed one", () => {
+    const cube = new SimulatedCube({ size: 2 });
+    const session = new SmartCubeSession(cube);
+    cube.turn("R U R' U'");
+    expect(pocketEqual(session.state, applyMoves(solvedState(), "R U R' U'"))).toBe(true);
+    cube.setStateSilently(applyMoves(solvedState(), "F2 U"));
+    session.requestState();
+    expect(pocketEqual(session.state, applyMoves(solvedState(), "F2 U"))).toBe(true);
+  });
+
+  it("keeps its own state when the report is the same cube turned another way", () => {
+    const cube = new SimulatedCube({ size: 2 });
+    const session = new SmartCubeSession(cube);
+    cube.turn("L");
+    const tracked = session.state;
+    // The cube reports itself with its DBL corner fixed: L shows as R.
+    cube.setStateSilently(applyMoves(solvedState(), "R"));
+    session.requestState();
+    expect(session.state).toBe(tracked);
   });
 });

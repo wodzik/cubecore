@@ -124,3 +124,17 @@ what it reports and what was written:
   moves, hints, mistakes and TPS. See [scrambles.md](scrambles.md).
 - `turnArrow(move, frame)` — the axis, layers and direction of an arrow for
   a move, for the 3D renderer ([render.md](render.md)).
+
+## The 2x2
+
+A 2x2 is an ordinary `State` whose corners are the cube (`pocket.ts`): moves,
+frames and notation are the 3x3's, the edges and centres are carried along and
+ignored.
+
+```ts
+import { pocketFromFacelets, pocketFacelets, pocketEqual, isPocketSolved, pocketNormal } from "@wodzik/cubecore/core";
+
+const s = pocketFromFacelets("UUUURRRRFFFFDDDDLLLLBBBB")!; // 24 letters, U R F D L B, row-major
+isPocketSolved(applyMoves(s, "x y"));                       // true: solved however it is turned
+statesEqual(pocketNormal(applyMoves(s, "L")), pocketNormal(applyMoves(s, "R"))); // true: no centres, L is R rolled over
+```

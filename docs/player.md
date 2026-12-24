@@ -22,6 +22,7 @@
 | `recording` (property) | a timed solve; takes precedence over `alg` |
 | `skin` | preset name, or a `Skin` object via the property |
 | `back-view` | `none` / `side-by-side` / `top-right` |
+| `cube-size` | `2`: a 2x2 — the corners of the state alone (default `3`) |
 | `progress` | show the progress bar (seek by click / drag / arrow keys) |
 | `segment-labels`, `tooltips`, `markers` | section names under the bar · the section popup (`off` hides it) · tick marks at section ends |
 | `controls` | `default` or `none` |

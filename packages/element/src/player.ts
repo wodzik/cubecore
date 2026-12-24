@@ -11,7 +11,7 @@
  * (set-up) cube — default; "end": the algorithm SOLVES it, so the cube
  * starts at setup + inverse of the algorithm), tempo (moves per second,
  * default 2), skin (preset name), theme ("light" | "dark" | "auto" — the
- * skin's adjustments for the page; auto follows the system), back-view, visualization ("3d" | "net" |
+ * skin's adjustments for the page; auto follows the system), back-view, cube-size ("2": a 2x2 — the corners alone), visualization ("3d" | "net" |
  * "top" | "iso" — the 2D views are SVG pictures from @cubecore/image), drag ("none": the 3D
  * view doesn't turn when dragged), controls
  * ("default" | "none"), max-pause (ms: recorded pauses longer than this are
@@ -87,7 +87,7 @@ const TEMPLATE = `
 </slot>`;
 
 export class CubePlayer extends ElementBase {
-  static observedAttributes = ["alg", "setup", "anchor", "tempo", "skin", "back-view", "visualization", "theme", "max-pause", "drag"];
+  static observedAttributes = ["alg", "setup", "anchor", "tempo", "skin", "back-view", "visualization", "theme", "max-pause", "drag", "cube-size"];
   private readonly darkQuery = typeof matchMedia === "function" ? matchMedia("(prefers-color-scheme: dark)") : null;
   private readonly onScheme = () => this.applyTheme();
 
@@ -155,10 +155,14 @@ export class CubePlayer extends ElementBase {
    * many 2D pictures (case lists) must not use up the browser's WebGL
    * contexts (~16 — past that the oldest canvas goes blank).
    */
+  private cubeSize(): 2 | 3 {
+    return this.getAttribute("cube-size") === "2" ? 2 : 3;
+  }
+
   private syncRenderer(): void {
     const want = this.connected && !is2dView(this.getAttribute("visualization"));
     if (want && !this._renderer) {
-      const r = new CubeRenderer(this.$(".stage"), { skin: this.resolveSkin(), theme: this.resolvedTheme(), dragToRotate: this.getAttribute("drag") !== "none" });
+      const r = new CubeRenderer(this.$(".stage"), { skin: this.resolveSkin(), theme: this.resolvedTheme(), dragToRotate: this.getAttribute("drag") !== "none", cubeSize: this.cubeSize() });
       this._renderer = r;
       const bv = this.getAttribute("back-view") as BackView | null;
       if (bv) r.setBackView(bv);
@@ -183,6 +187,10 @@ export class CubePlayer extends ElementBase {
     } else if (name === "theme") this.applyTheme();
     else if (name === "back-view") this._renderer?.setBackView((this.getAttribute("back-view") as BackView) ?? "none");
     else if (name === "drag") this._renderer?.setDrag(this.getAttribute("drag") !== "none");
+    else if (name === "cube-size") {
+      this._renderer?.setCubeSize(this.cubeSize());
+      this.redraw();
+    }
     else this.load();
   }
 
@@ -573,7 +581,7 @@ export class CubePlayer extends ElementBase {
     const played = this.rec.moves.slice(0, this.lastPos.applied).map((m) => m.move);
     const state = applyMoves(this.start, played);
     const spins = spinsAfter(solvedState(), [...this.startMoves, ...played]);
-    flat.innerHTML = renderSvg(state, { view: kind, skin: this.resolveSkin(), theme: this.resolvedTheme(), spins, ...(this._mask ? { mask: this._mask } : {}), ...(this._frame ? { frame: this._frame } : {}) });
+    flat.innerHTML = renderSvg(state, { view: kind, skin: this.resolveSkin(), theme: this.resolvedTheme(), spins, cubeSize: this.cubeSize(), ...(this._mask ? { mask: this._mask } : {}), ...(this._frame ? { frame: this._frame } : {}) });
   }
 
   private updateUi(time: number): void {

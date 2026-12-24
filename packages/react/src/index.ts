@@ -77,6 +77,8 @@ export interface CubePlayerProps {
   theme?: "light" | "dark" | "auto";
   visualization?: "3d" | "net" | "top" | "iso";
   backView?: "none" | "side-by-side" | "top-right";
+  /** 2: a 2x2 — the corners of the state alone. */
+  cubeSize?: 2 | 3;
   controls?: "default" | "none";
   progress?: boolean;
   markers?: boolean;
@@ -143,6 +145,7 @@ export const CubePlayer = forwardRef<CubePlayerElement | null, CubePlayerProps>(
       theme: p.theme,
       visualization: p.visualization,
       "back-view": p.backView,
+      "cube-size": p.cubeSize,
       controls: p.controls,
       progress: flag(p.progress),
       markers: flag(p.markers),

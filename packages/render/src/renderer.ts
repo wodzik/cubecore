@@ -6,6 +6,8 @@
  * - Renders on demand (nothing is drawn while nothing changes).
  * - Animation: see layers.ts — colours of the state BEFORE the move, its layer
  *   rotated by progress × angle.
+ * - A 2x2 (`cubeSize: 2`): the same State, its corners drawn alone and
+ *   pulled together — moves, masks, skins and the gyroscope as for a 3x3.
  * - Gyroscope-ready: `setOrientation(quaternion)` rotates the whole cube
  *   (e.g. from a smart cube's gyro), independently of the camera.
  */
@@ -82,6 +84,8 @@ export interface RendererOptions {
   quarterTurnMs?: number;
   /** Second view from the opposite side showing the hidden faces. Default "none". */
   backView?: BackView;
+  /** 2: a 2x2 — only the corners of the state are drawn. Default 3. */
+  cubeSize?: 2 | 3;
 }
 
 export interface Quat {
@@ -108,6 +112,7 @@ export class CubeRenderer {
   private root = new Group(); // gyroscope orientation applies here
   private cubieGroups: Group[] = [];
   private explode = 0;
+  private cubeSize: 2 | 3;
   /** Meshes coloured as the sticker at each facelet position (a built-in tile, or a model's sticker-X meshes). */
   private paintTargets: Mesh[][] = [];
   /** Tile frame at each facelet position (z = 0 on the cubie face): where decals and features attach. */
@@ -150,6 +155,7 @@ export class CubeRenderer {
     this.theme = options.theme ?? "dark";
     this.skin = themed(this.baseSkin, this.theme);
     this.quarterMs = options.quarterTurnMs ?? 120;
+    this.cubeSize = options.cubeSize ?? 3;
     this.cam = { latitude: 30, longitude: 35, distance: "auto", fov: 34, ...options.camera };
 
     this.renderer = new WebGLRenderer({ antialias: true, alpha: true });
@@ -245,6 +251,19 @@ export class CubeRenderer {
   }
 
   /** Pull the pieces apart to show their shapes: 0 = assembled, ~0.5 = well apart. */
+  /** Show a 2x2 or a 3x3 from now on (the state, mask and camera stay). */
+  setCubeSize(size: 2 | 3): void {
+    if (size === this.cubeSize) return;
+    this.cubeSize = size;
+    this.build();
+    this.applyCamera();
+    this.requestRender();
+  }
+
+  get currentCubeSize(): 2 | 3 {
+    return this.cubeSize;
+  }
+
   setExplode(amount: number): void {
     this.explode = Math.max(0, amount);
     this.requestRender();
@@ -405,7 +424,8 @@ export class CubeRenderer {
     const bodyMat = new MeshStandardMaterial({ color: new Color(s.body), roughness: 0.85, metalness: 0 });
 
     // The mechanism sits still in the middle; layers turn around it.
-    if (kit.mechanism) this.root.add(new Mesh(kit.mechanism, bodyMat));
+    const pocket = this.cubeSize === 2;
+    if (kit.mechanism && !pocket) this.root.add(new Mesh(kit.mechanism, bodyMat));
 
     const models = s.models;
     let waiting = false;
@@ -413,6 +433,12 @@ export class CubeRenderer {
 
     CUBIES.forEach((cubie, ci) => {
       const g = new Group();
+      if (pocket && cubie.kind !== "corner") {
+        // A 2x2 has no edges or centres: an empty group keeps the cubies' numbering.
+        this.root.add(g);
+        this.cubieGroups.push(g);
+        return;
+      }
       const place = PLACEMENTS[ci];
       const url = models?.[place.kind];
       const model = readyModel(url);
@@ -495,7 +521,8 @@ export class CubeRenderer {
       this.root.add(g);
       this.cubieGroups.push(g);
     });
-    this.attachments = buildAttachments(s, kit, () => this.requestRender());
+    // (Logos and other features sit on centres and edges: none on a 2x2.)
+    this.attachments = pocket ? null : buildAttachments(s, kit, () => this.requestRender());
     // Models still loading: rebuild with them once they're here (if this skin is still the one shown).
     if (waiting && models) {
       const urls = [models.corner, models.edge, models.center].filter((u): u is string => !!u);
@@ -533,7 +560,8 @@ export class CubeRenderer {
       if (turn && axis && turn.turns(c.pos)) g.quaternion.setFromAxisAngle(axis, turn.angle * this.partial!.progress);
       else g.quaternion.identity();
       // Exploded view: each piece pushed out along its place's direction (turning with its layer).
-      g.position.set(c.pos[0], c.pos[1], c.pos[2]).multiplyScalar(this.explode).applyQuaternion(g.quaternion);
+      // (A 2x2's corners are drawn where a 3x3's are, and pulled in half a cubie to meet.)
+      g.position.set(c.pos[0], c.pos[1], c.pos[2]).multiplyScalar(this.explode - (this.cubeSize === 2 ? 0.5 : 0)).applyQuaternion(g.quaternion);
     });
   }
 
@@ -580,8 +608,9 @@ export class CubeRenderer {
 
   /** Distance at which a sphere around the cube (and its back stickers) fits the narrower field of view, with a margin. */
   private fitDistance(aspect: number, withHints: boolean): number {
-    const reach = withHints ? 1 + 0.5 + this.skin.hints.distance + 0.45 : 0;
-    const radius = Math.max(1.5 * Math.sqrt(3), reach, this.arrowRoom ? ARROW_REACH : 0) * 1.06;
+    const half = this.cubeSize === 2 ? 1 : 1.5;
+    const reach = withHints ? half + this.skin.hints.distance + 0.45 : 0;
+    const radius = Math.max(half * Math.sqrt(3), reach, this.arrowRoom ? ARROW_REACH : 0) * 1.06;
     const vfov = (this.cam.fov * Math.PI) / 180;
     const hfov = 2 * Math.atan(Math.tan(vfov / 2) * aspect);
     return radius / Math.sin(Math.min(vfov, hfov) / 2);

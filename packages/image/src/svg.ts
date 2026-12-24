@@ -12,6 +12,9 @@
  *   "top" — last-layer diagram: U face plus the side stickers of the top layer
  *   "net" — unfolded cube (U on top, L F R B across, D below)
  *
+ * A 2x2 (`cubeSize: 2`) is the same State with its corners drawn alone, each
+ * pulled in to meet the others and the whole scaled back up to the 3x3's box.
+ *
  * Every tile is drawn in its face's own (a, b) coordinates and then mapped to
  * the picture by an affine projection per view, so shapes, paths and logos
  * work the same way in all three views.
@@ -73,7 +76,15 @@ export interface SvgOptions {
   spins?: CenterSpins;
   /** Page theme the skin is adjusted for (skin.themes). Default "dark". */
   theme?: Theme;
+  /** 2: a 2x2 — only the corners of the state are drawn. Default 3. */
+  cubeSize?: 2 | 3;
 }
+
+/** A point of a corner's tile on a 3x3 → where it is on a 2x2 of the same outer size. */
+const pocketPoint = (p: Vec3): Vec3 => [1.5 * (p[0] - 0.5 * Math.sign(p[0])), 1.5 * (p[1] - 0.5 * Math.sign(p[1])), 1.5 * (p[2] - 0.5 * Math.sign(p[2]))];
+const isCornerFacelet = (index: number) => [0, 2, 6, 8].includes(index % 9);
+/** The top view's strips stay as deep as a 3x3's: a 2x2's side stickers, half as tall again, are squashed back. */
+const pocketStrip = (p: Vec3): Vec3 => [p[0], 1.5 - (1.5 - p[1]) * 0.6, p[2]];
 
 type Pt = [number, number];
 type Projection = (face: Face, p: Vec3) => Pt;
@@ -215,7 +226,15 @@ export function renderSvg(state: State, options: SvgOptions = {}): string {
   const viewName = options.view ?? "iso";
   const size = options.size ?? 160;
   const skin: Skin = themed(options.skin ?? SKINS.default, options.theme ?? "dark");
-  const v = VIEWS[viewName];
+  const pocket = options.cubeSize === 2;
+  const base = VIEWS[viewName];
+  const v: ViewDef = !pocket
+    ? base
+    : {
+        ...base,
+        project: (face, p) => base.project(face, viewName === "top" && face !== "U" ? pocketStrip(pocketPoint(p)) : pocketPoint(p)),
+        shows: (f) => isCornerFacelet(f.index) && base.shows(f),
+      };
   const s = options.frame && options.frame !== IDENTITY_FRAME ? frameView(state, options.frame) : state;
   const sideOf = (kind: PieceKind) => tileSize(skin, kind) * skin.cubieSize;
   const shape = tileShape(skin);
@@ -227,7 +246,7 @@ export function renderSvg(state: State, options: SvgOptions = {}): string {
   const plastic = skin.pictureBody === undefined ? skin.body : skin.pictureBody;
   for (const face of plastic === null ? [] : v.bodies) {
     const f = FACELETS.find((x) => x.face === face && x.index % 9 === 4)!;
-    const corners = ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(([u, w]) => v.project(face, onFace(f, u * 1.5, w * 1.5)));
+    const corners = ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(([u, w]) => base.project(face, onFace(f, u * 1.5, w * 1.5)));
     out += `<path d="${roundedPolygon(corners, skin.cubieRadius * 1.2)}" fill="${plastic}"/>`;
   }
 
@@ -267,7 +286,8 @@ export function renderSvg(state: State, options: SvgOptions = {}): string {
     if (st === "invisible" || (regularOnly && st !== "regular")) return null;
     return f;
   };
-  for (const use of skin.features ?? []) {
+  // (Features and decals sit on centres and edges, or are sized for a 3x3's tiles: none on a 2x2.)
+  for (const use of pocket ? [] : (skin.features ?? [])) {
     const def = featureDef(use.type);
     if (!def?.svg) continue;
     for (const sticker of selectedStickers(use.select)) {
@@ -277,7 +297,7 @@ export function renderSvg(state: State, options: SvgOptions = {}): string {
       if (f) out += `<g transform="${boxTransform(f, sideOf(kind), turnOf(sticker), v.project)}">${markup}</g>`;
     }
   }
-  for (const decal of skin.decals ?? []) {
+  for (const decal of pocket ? [] : (skin.decals ?? [])) {
     const blend = decal.blend === "multiply" ? ` style="mix-blend-mode:multiply"` : "";
     for (const sticker of selectedStickers(decal.select)) {
       const f = placed(sticker, decal.onlyRegular ?? true);

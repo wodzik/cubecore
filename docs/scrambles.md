@@ -176,3 +176,16 @@ physical face), `renderer.setTurnArrows(arrows, { color, opacity, scale })`,
    `[{ text, status, visible }]`.
 
 Demo: `/sequences` — scramble or algorithm, with the cube and arrows (simulated cube works).
+
+## 2x2
+
+```ts
+import { pocketScramble, solvePocket, pocketWay } from "@wodzik/cubecore/solve";
+
+const { moves, state } = pocketScramble();          // random state, the shortest R U F way there (≥ 4 turns)
+pocketScramble({ from: session.state });            // from a smart 2x2 as it is now
+solvePocket(state);                                 // the shortest solution, at most 11 turns
+```
+
+No worker needed: the first call lists the positions within 6 turns of solved
+(a few dozen ms), every later one is a short search.

@@ -106,3 +106,17 @@ describe("caching", () => {
     expect(cache.size).toBe(2);
   });
 });
+
+describe("a 2x2", () => {
+  it("draws the corners alone: 12 tiles in the iso view, 24 in the net, 12 in the top view", () => {
+    const tiles = (view: "iso" | "net" | "top") => (renderSvg(solvedState(), { view, cubeSize: 2, skin: { ...SKINS.default, pictureBody: null } }).match(/<path /g) ?? []).length;
+    expect(tiles("iso")).toBe(12);
+    expect(tiles("net")).toBe(24);
+    expect(tiles("top")).toBe(12);
+  });
+
+  it("stays inside the 3x3's box", () => {
+    const a = renderSvg(solvedState(), { view: "top", cubeSize: 2 }).match(/viewBox="[^"]+"/)![0];
+    expect(a).toBe(renderSvg(solvedState(), { view: "top" }).match(/viewBox="[^"]+"/)![0]);
+  });
+});

@@ -90,3 +90,10 @@ notification), `turn("F", { dropLocalTime: true })` (a resent move),
 Also in core: `stateFromFacelets` / `faceletsOf` (the 54-letter format cubes
 report), `toFaceTurns` / `OrientationTracker` (what an algorithm with
 rotations and slices looks like to the cube).
+
+## 2x2 cubes
+
+GAN 251 UI and MoYu Weipo V5 AI connect like any other cube. `session.size` is
+2 (from the advertised name, then from the 24-sticker state reports); the
+state is a pocket state (see core). `new SimulatedCube({ size: 2 })` pretends
+to be one.

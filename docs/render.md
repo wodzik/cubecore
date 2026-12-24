@@ -94,3 +94,9 @@ const blob = await svgToPngBlob(svg, 320);           // in the browser
   `@resvg/resvg-js`).
 
 No WebGL and no DOM: `renderSvg` also runs in workers and on servers.
+
+## 2x2
+
+`new CubeRenderer(el, { cubeSize: 2 })` (or `setCubeSize(2)`, `<cube-player
+cube-size="2">`, `renderSvg(state, { cubeSize: 2 })`) draws the corners of the
+state alone, pulled together. Logos and other features are left out.

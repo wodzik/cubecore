@@ -117,6 +117,8 @@ export function executionCost(alg: string | readonly Move[], options: ExecutionC
     let lead = 0;
     while (lead < moves.length && (moves[lead]!.family === "y" || moves[lead]!.family === "U")) lead++;
     let tail = moves.length;
+    // (Any rotation, though after an x or a z "U" is another layer's turn: the simulation below drops a last U
+    // whatever stands before it, and an algorithm written that way is rare.)
     while (tail > lead && (isRotation(moves[tail - 1]!) || moves[tail - 1]!.family === "U")) tail--;
     moves = [...oneU(moves.slice(0, lead)), ...moves.slice(lead, tail), ...oneU(moves.slice(tail))];
   }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { type State, applyMove, applyMoves, isPocketSolved, parseAlg, pocketFacelets, solvedState } from "@cubecore/core";
+import { type State, FRAMES, applyMove, applyMoves, fromCubies, isPocketSolved, parseAlg, pocketFacelets, solvedState } from "@cubecore/core";
 import { randomPocketState, solvePocket } from "./pocket";
 import { type PocketColour, type PocketGoal, pocketGoalCase, pocketGoalCounts, pocketGoalDistance, pocketGoalDone, pocketGoalSolutions } from "./pocketGoals";
 import { seededRandom } from "./protocol";
@@ -8,7 +8,7 @@ const TURNS = parseAlg("R R2 R' U U2 U' F F2 F'");
 const COLOURS: PocketColour[] = [null, "U", "R", "F", "D", "L", "B"];
 const GOALS: PocketGoal[] = ["face", "layer", "solved"];
 /** The cube held another way, and turned on its other faces: the same position to a 2x2. */
-const HELD = ["", "x", "y'", "z2 y", "x' z"];
+const HELD = ["", "x", "y'", "z2 y", "x' z", "L", "B' D", "L2 x B"];
 
 /** The distance by trying every sequence of turns, shortest first. */
 function searched(state: State, goal: PocketGoal, colour: PocketColour, limit: number): number {
@@ -31,7 +31,7 @@ function searched(state: State, goal: PocketGoal, colour: PocketColour, limit: n
 describe("2x2 goals", () => {
   it("knows a face and a layer wherever they are made", () => {
     const solved = solvedState();
-    for (const hold of HELD) {
+    for (const hold of HELD.filter((h) => !/[LBD]/.test(h))) {
       const s = applyMoves(solved, hold);
       for (const goal of GOALS) for (const colour of COLOURS) expect(pocketGoalDone(s, goal, colour), `${hold} ${goal} ${colour}`).toBe(true);
     }
@@ -127,5 +127,32 @@ describe("2x2 goals", () => {
     // Different cases come out.
     const drawn = new Set(Array.from({ length: 20 }, () => pocketFacelets(pocketGoalCase("layer", "U", 5, random)!)));
     expect(drawn.size).toBeGreaterThan(15);
+  }, 60_000);
+
+  it("has no answer for a cube with a corner twisted in place", () => {
+    const identity = Array.from({ length: 12 }, (_, i) => i);
+    for (const twisted of [0, 7]) {
+      const co = [0, 0, 0, 0, 0, 0, 0, 0];
+      co[twisted] = 1;
+      const bad = fromCubies({ frame: FRAMES[0], cp: [0, 1, 2, 3, 4, 5, 6, 7], co, ep: identity, eo: new Array<number>(12).fill(0) });
+      expect(() => pocketGoalDistance(bad, "solved")).toThrow();
+      expect(() => pocketGoalSolutions(bad, "layer", "U")).toThrow();
+    }
+  });
+
+  it("needs no table made twice, the cube turned on every face and held every way", () => {
+    // Seven tables are all there are; a distance asked again and again is read, not worked out.
+    let s = solvedState();
+    const turns = parseAlg("R L U B F L' R' B' L B L' B' x U z R x' z' D F2 y L");
+    for (const turn of turns) {
+      s = applyMove(s, turn);
+      for (const colour of [null, "U", "R", "F", "D", "L", "B"] as const) for (const goal of ["face", "layer", "solved"] as const) pocketGoalDistance(s, goal, colour);
+    }
+    const start = performance.now();
+    for (const turn of turns) {
+      s = applyMove(s, turn);
+      for (const colour of [null, "U", "R", "F", "D", "L", "B"] as const) for (const goal of ["face", "layer", "solved"] as const) pocketGoalDistance(s, goal, colour);
+    }
+    expect(performance.now() - start).toBeLessThan(150);
   }, 60_000);
 });

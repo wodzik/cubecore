@@ -208,4 +208,8 @@ pocketGoalCounts("layer", "U");                     // positions per distance: [
 
 A colour is the colour of that face of a solved cube (`"U"`: white on the
 standard scheme). The first call for a goal and colour makes its table (3.7
-million positions, about 0.2 s, 3.7 MB; the four used last are kept).
+million positions, about 0.2 s, 3.7 MB). There are seven tables at most: a
+face and a layer in any colour and in two — every other colour is one of the
+two with the cube held another way — and the whole cube.
+
+A cube with a corner twisted in place is not a position: these throw.

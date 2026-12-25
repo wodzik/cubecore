@@ -184,16 +184,54 @@ const DBL = CORNER_FACELETS[6];
  * view names it (the cube may be held any way, so its white may be the view's
  * green).
  */
-function locate(state: State): { index: number; colours: number[] } {
+function locateAsHeld(state: State): { index: number; colours: number[] } {
   const corners = pocketState(state);
   for (const frame of FRAMES) {
     const relative = relativeState(corners, pocketState(view(solvedState(), frame)));
     if (!DBL.every((f) => relative[f] === f)) continue;
     const c = toCubies(relative);
-    if (!c) break;
+    // A corner twisted in place is no position: its number would be a real position's.
+    if (!c || c.co.reduce((a, b) => a + b, 0) % 3 !== 0) break;
     const colours = new Array<number>(6).fill(-1);
     for (const i of POCKET_FACELETS) colours[colorOf(state[i])] = colorOf(relative[i]);
     return { index: permNumber(c.cp) * TWISTS + twistNumber(c.co), colours };
+  }
+  throw new Error("Not a 2x2 position");
+}
+
+/**
+ * The three ways of holding the cube that leave the same corner at DBL (it
+ * turned about the line through DBL and URF), each with the turn that is R,
+ * U or F's turn once the cube is held so: R, U and F trade places, so a
+ * distance is the same held any of the three ways.
+ */
+let grips: { frame: (typeof FRAMES)[number]; turnOf: number[] }[] | null = null;
+function gripsAboutDbl() {
+  if (grips) return grips;
+  const mixed = TURNS.reduce((s, turn) => applyMove(s, turn), solvedState());
+  const same = (a: State, b: State) => POCKET_FACELETS.every((i) => a[i] === b[i]);
+  grips = FRAMES.filter((frame) => DBL.every((i) => DBL.includes(frame.map[i]))).map((frame) => ({
+    frame,
+    // The turn of the cube as it is that the held cube sees as turn t.
+    turnOf: TURNS.map((turn) => TURNS.findIndex((own) => same(view(applyMove(mixed, own), frame), applyMove(view(mixed, frame), turn)))),
+  }));
+  return grips;
+}
+
+/** Colours a table is made for: one of those the DBL corner has, one of the others. Held another way about DBL, any colour is one of the two. */
+const isTableColour = (c: number) => c === 0 || c === 3;
+
+/**
+ * The cube's number for a goal in colour `want` (as the cube names it, or
+ * ANY), held about DBL so that the colour is one a table is made for: the
+ * number, that colour as the table names it, and the cube's turn for each of
+ * the held cube's.
+ */
+function locate(state: State, want: number): { index: number; want: number; turnOf: readonly number[] } {
+  for (const { frame, turnOf } of gripsAboutDbl()) {
+    const { index, colours } = locateAsHeld(frame.id === 0 ? state : view(state, frame));
+    if (want === ANY) return { index, want: ANY, turnOf };
+    if (isTableColour(colours[want])) return { index, want: colours[want], turnOf };
   }
   throw new Error("Not a 2x2 position");
 }
@@ -206,8 +244,8 @@ interface Table {
   counts: number[];
 }
 const tables = new Map<string, Table>();
-/** Tables kept (3.7 MB each): the ones used last. */
-const TABLES_KEPT = 4;
+/** Tables kept (3.7 MB each): every one there is — a face and a layer in any colour and in two, and the whole cube. */
+const TABLES_KEPT = 7;
 
 /** The positions where the goal is made: distance 0, queued. Returns how many. */
 function seed(distance: Uint8Array, queue: Int32Array, goal: number, want: number, permOf: Uint8Array, twistOf: Uint8Array): number {
@@ -272,36 +310,35 @@ function table(goal: PocketGoal, want: number): Table {
   return fresh;
 }
 
-/** The table for a goal on a cube located by `locate`: the colour as the located view names it. */
-function tableFor(goal: PocketGoal, colour: PocketColour, colours: readonly number[] | null): Table {
-  const want = colourIndex(colour);
-  return table(goal, want === ANY || goal === "solved" ? ANY : colours ? colours[want] : want);
-}
+/** The colour to ask of `locate` for a goal: none for the whole cube. */
+const wanted = (goal: PocketGoal, colour: PocketColour): number => (goal === "solved" ? ANY : colourIndex(colour));
+/** The table colour that stands for a colour of a cube with its DBL corner at home (the colour's own third: the DBL corner's colours, or the others). */
+const tableColour = (want: number): number => (want === ANY ? ANY : want < 3 ? 0 : 3);
 
 // ─── what the tables answer ───
 
 /** The fewest R, U and F turns that make the goal. */
 export function pocketGoalDistance(state: State, goal: PocketGoal, colour: PocketColour = null): number {
-  const { index, colours } = locate(state);
-  return tableFor(goal, colour, colours).distance[index];
+  const at = locate(state, wanted(goal, colour));
+  return table(goal, at.want).distance[at.index];
 }
 
 /** How many positions are each number of turns from the goal (index: the turns). */
 export function pocketGoalCounts(goal: PocketGoal, colour: PocketColour = null): readonly number[] {
-  return tableFor(goal, colour, null).counts;
+  return table(goal, tableColour(wanted(goal, colour))).counts;
 }
 
 /** The shortest ways to the goal, in R, U and F turns — up to `limit` of them. */
 export function pocketGoalSolutions(state: State, goal: PocketGoal, colour: PocketColour = null, limit = 1): Move[][] {
-  const { index, colours } = locate(state);
-  const { distance } = tableFor(goal, colour, colours);
+  const { index, want, turnOf } = locate(state, wanted(goal, colour));
+  const { distance } = table(goal, want);
   const { permMove, twistMove } = coords();
   const out: Move[][] = [];
   const path: number[] = [];
   const walk = (at: number): void => {
     if (out.length >= limit) return;
     if (distance[at] === 0) {
-      out.push(path.map((turn) => TURNS[turn]));
+      out.push(path.map((turn) => TURNS[turnOf[turn]]));
       return;
     }
     const p = Math.floor(at / TWISTS);
@@ -323,10 +360,19 @@ export function pocketGoalSolutions(state: State, goal: PocketGoal, colour: Pock
  * any other (its DBL corner at home). null: no position is that far.
  */
 export function pocketGoalCase(goal: PocketGoal, colour: PocketColour, length: number, random: () => number = Math.random): State | null {
-  const { distance, counts } = tableFor(goal, colour, null);
+  const want = wanted(goal, colour);
+  const { distance, counts } = table(goal, tableColour(want));
   const count = counts[length] ?? 0;
   if (count === 0) return null;
   let nth = Math.min(count - 1, Math.floor(random() * count));
-  for (let index = 0; index < POSITIONS; index++) if (distance[index] === length && nth-- === 0) return positionState(index);
+  let drawn = -1;
+  for (let index = 0; index < POSITIONS && drawn < 0; index++) if (distance[index] === length && nth-- === 0) drawn = index;
+  const state = positionState(drawn);
+  if (want === tableColour(want)) return state;
+  // Drawn for the table's colour: held another way about DBL, that colour is the one asked for.
+  for (const { frame } of gripsAboutDbl()) {
+    const held = locateAsHeld(view(state, frame));
+    if (held.colours[tableColour(want)] === want) return positionState(held.index);
+  }
   return null;
 }

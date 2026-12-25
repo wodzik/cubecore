@@ -99,8 +99,16 @@ describe("executionCost", () => {
     expect(executionCost("R U R' x", { countAuf: true })).toBe(executionCost("R U R'", { countAuf: true }));
     expect(executionCost("y R U R'", { countAuf: true })!).toBeGreaterThan(executionCost("R U R'", { countAuf: true })! + 2);
     expect(executionCost("R U y R U R'")!).toBeGreaterThan(executionCost("R U R U R'")!);
-    // One turn at each end, and only a U: the rest is the algorithm's.
-    expect(executionCost("U U R U R'")).toBe(3.9);
+    // However the AUF is written: several U turns, rotations among them.
+    expect(executionCost("U U R U R'")).toBe(executionCost("R U R'"));
+    expect(executionCost("U y U R U R'")).toBe(executionCost("R U R'"));
+    expect(executionCost("R U R' y U")).toBe(executionCost("R U R'"));
+    expect(executionCost("U z' R U R' F z U")).toBe(executionCost("z' R U R' F"));
+    expect(executionCost("y U")).toBe(0);
+    // Only a U: a u or a d is the algorithm's; and a y behind another rotation is no AUF.
+    expect(executionCost("u R U R'")!).toBeGreaterThan(executionCost("R U R'")!);
+    expect(executionCost("x y R U R'")!).toBeGreaterThan(executionCost("x R U R'")!);
+    expect(executionCost("U U R U R'", { countAuf: true })!).toBeGreaterThan(executionCost("U R U R'")!);
     expect(executionCost("R U R' U'", { countAuf: true })!).toBeGreaterThan(executionCost("R U R' U'")!);
   });
 

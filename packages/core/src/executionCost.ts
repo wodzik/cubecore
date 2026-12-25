@@ -67,8 +67,8 @@ export interface ExecutionCostOptions {
   hand?: "right" | "left";
   weights?: Partial<ExecutionWeights>;
   /**
-   * Count a U turn at the start and at the end, and a y before the first turn (default: one U at each end and that y
-   * are left out — an AUF goes with the case, not the algorithm). Set it for algorithms that end on a U of their own: an F2L insert, a trigger.
+   * Count the U turns at the start and at the end, and a y before the first turn (default: left out, with the
+   * rotations among them — an AUF goes with the case, not the algorithm). Set it for algorithms that end on a U of their own: an F2L insert, a trigger.
    */
   countAuf?: boolean;
 }
@@ -77,6 +77,13 @@ export interface ExecutionCostOptions {
 type Finger = [at: number, where: string];
 /** A run of the simulation: [-1, cost, …] done, else [the move it stopped at, cost so far, the wrists it needs, each hand's last use]. */
 type Run = [number, number, number, number, number?, number?];
+
+const isRotation = (m: Move): boolean => m.family === "x" || m.family === "y" || m.family === "z";
+/** The U turns among these as one turn (none, if they come to nothing). */
+const oneU = (moves: readonly Move[]): Move[] => {
+  const quarters = (((moves.filter((m) => m.family === "U").reduce((n, m) => n + m.amount, 0) % 4) + 4) % 4) as 0 | 1 | 2 | 3;
+  return quarters === 0 ? [] : [{ family: "U", amount: quarters === 3 ? -1 : quarters }];
+};
 
 const token = (m: Move): string => m.family + (m.amount === 2 ? "2" : m.amount === -1 ? "'" : "");
 
@@ -102,13 +109,16 @@ export function executionCost(alg: string | readonly Move[], options: ExecutionC
   if (options.hand === "left") moves = mirrorLR(moves);
   // A rotation after the last turn is never turned: notation, not execution.
   let end = moves.length;
-  while (end > 0 && "xyz".includes(moves[end - 1]!.family)) end--;
+  while (end > 0 && isRotation(moves[end - 1]!)) end--;
   moves = moves.slice(0, end);
-  // A y before the first turn is an AUF by another name (the case, met from another side): gone with it.
+  // An AUF by other names: U turns and y rotations before the first turn (the case, met from another side) are one U
+  // turn at most, and so are U turns with rotations among them after the last. The one U left at each end is dropped below.
   if (!options.countAuf) {
     let lead = 0;
     while (lead < moves.length && (moves[lead]!.family === "y" || moves[lead]!.family === "U")) lead++;
-    if (lead < moves.length || moves.every((m) => m.family === "y")) moves = [...moves.slice(0, lead).filter((m) => m.family !== "y"), ...moves.slice(lead)];
+    let tail = moves.length;
+    while (tail > lead && (isRotation(moves[tail - 1]!) || moves[tail - 1]!.family === "U")) tail--;
+    moves = [...oneU(moves.slice(0, lead)), ...moves.slice(lead, tail), ...oneU(moves.slice(tail))];
   }
 
   // ── Trangium's simulation of one stretch of the algorithm from one grip, as written there ──

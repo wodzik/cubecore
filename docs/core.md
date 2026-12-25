@@ -44,7 +44,7 @@ moveCount(moves, "stm");                            // htm, qtm, stm, etm
 `executionCost(alg, { hand?, weights?, countAuf? })` says how awkward an algorithm is to turn, from its notation alone: lower is easier, a flick is 1, `null` where the text isn't an algorithm. Both hands are simulated turn by turn — a finger asked again before it's back costs, so does a regrip, and a push, a ring-finger turn, a half turn, a slice or a rotation costs more than a flick. The simulation is [Trangium's Movecount Coefficient](https://trangium.github.io/MovecountCoefficient/) (MIT), with its default weights (`EXECUTION_WEIGHTS`).
 
 - One way of fingering, a right-handed one; `hand: "left"` costs the algorithm mirrored left for right (`mirrorLR`).
-- A rotation after the last turn is never counted. One U turn at the start and one at the end, and a y before the first turn, are left out (an AUF goes with the case), unless `countAuf`: set it for algorithms that end on a U of their own (an F2L insert).
+- A rotation after the last turn is never counted. U turns at the start and at the end, with a y before the first turn and rotations among those at the end, are left out (an AUF goes with the case), unless `countAuf`: set it for algorithms that end on a U of their own (an F2L insert).
 - A weight that isn't a number of zero or more is the default.
 - It doesn't know risk (lockups) or practice, and it's made for a 3×3×3.
 

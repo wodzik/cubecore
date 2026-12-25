@@ -556,6 +556,7 @@ export function executionCost(alg: string | readonly Move[], options: ExecutionC
                       rMiddle = [speed, "e"];
                       rIndex = [speed, "e"];
                   } else if ((lWrist == -1 || lWrist == 1) && rWrist == 0) {
+                      // (The original books this one on the right hand's fingers too; kept, so the costs stay its costs.)
                       speed += overwork(lThumb, "home");
                       speed += overwork(lIndex, "home");
                       speed += overwork(lMiddle, "home");

@@ -189,3 +189,23 @@ solvePocket(state);                                 // the shortest solution, at
 
 No worker needed: the first call lists the positions within 6 turns of solved
 (a few dozen ms), every later one is a short search.
+
+### Steps of a 2x2 solve
+
+A face (Ortega's first step), a layer (CLL's and EG's) and the whole cube as
+goals with exact distances — in a colour, or in any (`null`). A 2x2 has no
+centres, so a face is made wherever it is made.
+
+```ts
+import { pocketGoalDone, pocketGoalDistance, pocketGoalSolutions, pocketGoalCase, pocketGoalCounts } from "@wodzik/cubecore/solve";
+
+pocketGoalDone(state, "layer", "U");                // the white layer is made, on whichever side
+pocketGoalDistance(state, "face", null);            // turns to the nearest face of any colour
+pocketGoalSolutions(state, "layer", "U", 5);        // up to 5 of the shortest ways, in R U F
+pocketGoalCase("face", "U", 4);                     // a random position exactly 4 turns from a white face (null: none is)
+pocketGoalCounts("layer", "U");                     // positions per distance: [648, 3888, …] — 7 turns at most
+```
+
+A colour is the colour of that face of a solved cube (`"U"`: white on the
+standard scheme). The first call for a goal and colour makes its table (3.7
+million positions, about 0.2 s, 3.7 MB; the four used last are kept).

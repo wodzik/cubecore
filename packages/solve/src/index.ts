@@ -7,3 +7,4 @@ export { seededRandom } from "./protocol";
 export type { Request as SolveRequest, ScrambleResult } from "./protocol";
 export * from "./lse";
 export * from "./pocket";
+export * from "./pocketGoals";

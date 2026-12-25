@@ -1,0 +1,131 @@
+import { describe, expect, it } from "bun:test";
+import { type State, applyMove, applyMoves, isPocketSolved, parseAlg, pocketFacelets, solvedState } from "@cubecore/core";
+import { randomPocketState, solvePocket } from "./pocket";
+import { type PocketColour, type PocketGoal, pocketGoalCase, pocketGoalCounts, pocketGoalDistance, pocketGoalDone, pocketGoalSolutions } from "./pocketGoals";
+import { seededRandom } from "./protocol";
+
+const TURNS = parseAlg("R R2 R' U U2 U' F F2 F'");
+const COLOURS: PocketColour[] = [null, "U", "R", "F", "D", "L", "B"];
+const GOALS: PocketGoal[] = ["face", "layer", "solved"];
+/** The cube held another way, and turned on its other faces: the same position to a 2x2. */
+const HELD = ["", "x", "y'", "z2 y", "x' z"];
+
+/** The distance by trying every sequence of turns, shortest first. */
+function searched(state: State, goal: PocketGoal, colour: PocketColour, limit: number): number {
+  let layer = [state];
+  const seen = new Set([pocketFacelets(state)]);
+  for (let depth = 0; depth <= limit; depth++) {
+    if (layer.some((s) => pocketGoalDone(s, goal, colour))) return depth;
+    const next: State[] = [];
+    for (const s of layer)
+      for (const turn of TURNS) {
+        const after = applyMove(s, turn);
+        const k = pocketFacelets(after);
+        if (!seen.has(k)) (seen.add(k), next.push(after));
+      }
+    layer = next;
+  }
+  return -1;
+}
+
+describe("2x2 goals", () => {
+  it("knows a face and a layer wherever they are made", () => {
+    const solved = solvedState();
+    for (const hold of HELD) {
+      const s = applyMoves(solved, hold);
+      for (const goal of GOALS) for (const colour of COLOURS) expect(pocketGoalDone(s, goal, colour), `${hold} ${goal} ${colour}`).toBe(true);
+    }
+    // R2 F2 R2: the faces stay whole, their layers do not.
+    const bars = applyMoves(solved, "R2 F2 R2");
+    expect(pocketGoalDone(bars, "face", "D")).toBe(true);
+    expect(pocketGoalDone(bars, "layer", "D")).toBe(false);
+    expect(pocketGoalDone(bars, "solved")).toBe(false);
+    // A turn of the top: both layers still made, the cube not solved.
+    const turned = applyMoves(solved, "U");
+    expect(pocketGoalDone(turned, "layer", "U")).toBe(true);
+    expect(pocketGoalDone(turned, "layer", "D")).toBe(true);
+    expect(pocketGoalDone(turned, "layer", "F")).toBe(false);
+    expect(pocketGoalDone(turned, "face", "F")).toBe(false);
+    expect(pocketGoalDone(turned, "solved")).toBe(false);
+    // Sune: the bottom layer only.
+    const sune = applyMoves(solved, "R U R' U R U2 R'");
+    expect(pocketGoalDone(sune, "layer")).toBe(true);
+    expect(pocketGoalDone(sune, "layer", "U")).toBe(false);
+    expect(pocketGoalDone(sune, "face", "U")).toBe(false);
+  });
+
+  it("counts every position once, the whole cube as it is known to be", () => {
+    expect(pocketGoalCounts("solved")).toEqual([1, 9, 54, 321, 1847, 9992, 50136, 227536, 870072, 1887748, 623800, 2644]);
+    for (const goal of ["face", "layer"] as const)
+      for (const colour of COLOURS) {
+        const counts = pocketGoalCounts(goal, colour);
+        expect(counts.reduce((a, b) => a + b, 0), `${goal} ${colour}`).toBe(3674160);
+        // Every colour is as hard as another.
+        if (colour) expect(counts).toEqual(pocketGoalCounts(goal, "U"));
+      }
+    expect(pocketGoalCounts("face").length - 1).toBe(5);
+    expect(pocketGoalCounts("face", "U").length - 1).toBe(5);
+    expect(pocketGoalCounts("layer").length - 1).toBe(7);
+    expect(pocketGoalCounts("layer", "U").length - 1).toBe(7);
+  }, 60_000);
+
+  // A table at a time: only a few are kept, and each takes a moment to make.
+  it("measures as trying every sequence does, the cube held any way", () => {
+    const random = seededRandom(11);
+    const states = Array.from({ length: 8 }, (_, n) => applyMoves(randomPocketState(random), HELD[n % HELD.length]));
+    for (const goal of ["face", "layer"] as const)
+      for (const colour of [null, "U", "L", "F"] as const)
+        for (const s of states) {
+          const d = pocketGoalDistance(s, goal, colour);
+          expect(d, `${goal} ${colour}`).toBe(searched(s, goal, colour, 7));
+          expect(d === 0).toBe(pocketGoalDone(s, goal, colour));
+        }
+    for (const s of states) expect(pocketGoalDistance(s, "solved")).toBe(solvePocket(s).length);
+  }, 120_000);
+
+  it("any colour is the nearest colour", () => {
+    const random = seededRandom(5);
+    const states = Array.from({ length: 200 }, () => randomPocketState(random));
+    for (const goal of ["face", "layer"] as const) {
+      const nearest = states.map(() => 99);
+      for (const colour of COLOURS.slice(1)) states.forEach((s, n) => (nearest[n] = Math.min(nearest[n], pocketGoalDistance(s, goal, colour))));
+      expect(states.map((s) => pocketGoalDistance(s, goal))).toEqual(nearest);
+    }
+  }, 60_000);
+
+  it("gives the shortest ways, each one different, on the cube as it is held", () => {
+    const random = seededRandom(23);
+    for (const goal of GOALS)
+      for (const colour of [null, "D", "R"] as const)
+        for (let n = 0; n < 10; n++) {
+          const s = applyMoves(randomPocketState(random), HELD[n % HELD.length]);
+          const d = pocketGoalDistance(s, goal, colour);
+          const ways = pocketGoalSolutions(s, goal, colour, 5);
+          expect(ways.length).toBeGreaterThan(0);
+          expect(new Set(ways.map((w) => w.map((m) => `${m.family}${m.amount}`).join(" "))).size).toBe(ways.length);
+          for (const way of ways) {
+            expect(way.length).toBe(d);
+            expect(way.every((m) => "RUF".includes(m.family))).toBe(true);
+            expect(pocketGoalDone(applyMoves(s, way), goal, colour)).toBe(true);
+          }
+        }
+    expect(pocketGoalSolutions(solvedState(), "layer", "D", 3)).toEqual([[]]);
+  }, 60_000);
+
+  it("draws a case of the length asked for, or none", () => {
+    const random = seededRandom(2);
+    for (const goal of GOALS)
+      for (const colour of [null, "U", "L"] as const) {
+        const far = pocketGoalCounts(goal, colour).length - 1;
+        for (let length = 0; length <= far; length++) {
+          const s = pocketGoalCase(goal, colour, length, random)!;
+          expect(pocketGoalDistance(s, goal, colour), `${goal} ${colour} ${length}`).toBe(length);
+        }
+        expect(pocketGoalCase(goal, colour, far + 1, random)).toBeNull();
+      }
+    expect(isPocketSolved(pocketGoalCase("solved", null, 0)!)).toBe(true);
+    // Different cases come out.
+    const drawn = new Set(Array.from({ length: 20 }, () => pocketFacelets(pocketGoalCase("layer", "U", 5, random)!)));
+    expect(drawn.size).toBeGreaterThan(15);
+  }, 60_000);
+});

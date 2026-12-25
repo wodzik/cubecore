@@ -39,6 +39,17 @@ moveCount(moves, "stm");                            // htm, qtm, stm, etm
 - `encodeState(state)` / `decodeState(text)` — a state in 15 URL-safe
   characters, for links and storage.
 
+### Execution cost
+
+`executionCost(alg, { hand?, weights?, countAuf? })` says how awkward an algorithm is to turn, from its notation alone: lower is easier, a flick is 1, `null` where the text isn't an algorithm. Both hands are simulated turn by turn — a finger asked again before it's back costs, so does a regrip, and a push, a ring-finger turn, a half turn, a slice or a rotation costs more than a flick. The simulation is [Trangium's Movecount Coefficient](https://trangium.github.io/MovecountCoefficient/) (MIT), with its default weights (`EXECUTION_WEIGHTS`).
+
+- One way of fingering, a right-handed one; `hand: "left"` costs the algorithm mirrored left for right (`mirrorLR`).
+- One U turn at the start and one at the end are left out (an AUF goes with the case), unless `countAuf`: set it for algorithms that end on a U of their own (an F2L insert).
+- A weight that isn't a number of zero or more is the default.
+- It doesn't know risk (lockups) or practice, and it's made for a 3×3×3.
+
+Use it to order algorithms for the same case, not as a time: on one cuber's timed PLLs it follows the order of his times a little better than the move count does.
+
 ## Frames and colour neutrality
 
 A `Frame` is one of the 24 ways to hold the cube (`FRAMES`). Every check is

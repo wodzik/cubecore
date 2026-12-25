@@ -1,0 +1,114 @@
+import { describe, expect, test } from "bun:test";
+import { EXECUTION_WEIGHTS, executionCost } from "./executionCost";
+import { formatAlg, mirrorLR, parseAlg } from "./notation";
+
+/**
+ * J Perm's own PLLs with his times for them, fastest first — the data behind
+ * his formula ("How I Created the Algorithm Formula", the sheet linked there).
+ * One cuber's times, so the model is held to their order, not their size.
+ */
+const TIMED: [name: string, alg: string, seconds: number][] = [
+  ["Aa", "x R' U R' D2 R U' R' D2 R2", 0.54],
+  ["Ub", "M2 U' M U2 M' U' M2", 0.54],
+  ["Ua", "M2 U M U2 M' U M2", 0.55],
+  ["Ab", "x R2 D2 R U R' D2 R U' R'", 0.57],
+  ["Ja", "L' U' L F L' U' L U L F' L2 U L", 0.61],
+  ["Jb", "x L2 F' L' F L' U2 l U' l' U2", 0.63],
+  ["H", "M2 U' M2 U2 M2 U' M2", 0.70],
+  ["Ra", "L2 F' L' U' L' U L F L' U2 L U2 L'", 0.76],
+  ["T", "L' U' L U L F' L2 U L U L' U' L F", 0.77],
+  ["E", "x' R U' R' D R U R' D' R U R' D R U' R' D'", 0.78],
+  ["Gb", "L' U' L U D' L2 U L' U L U' L U' L2 D", 0.79],
+  ["Z", "M' U' M2 U' M2 U' M' U2 M2", 0.82],
+  ["Ga", "L2 U L' U L' U' L U' L2 U' D L' U L D'", 0.85],
+  ["Rb", "L' U L U L' U' L' D' L U L' D L U2 L", 0.89],
+  ["Gd", "L U L' U' D L2 U' L U' L' U L' U L2 D'", 0.91],
+  ["Gc", "L2 U' L U' L U L' U L2 U D' L U' L' D", 0.91],
+  ["Y", "F' L' U L U L' U' L F L' U' L U L F' L' F", 0.95],
+  ["V", "L' U L' U' L D' L' D L' U D' L2 U' L2 D L2", 0.96],
+  ["F", "L U F L' U' L U L F' L2 U L U L' U' L U' L'", 0.97],
+  ["Na", "L' U' L U' L' U' L F L' U' L U L F' L2 U L U2 L' U L", 1.08],
+  ["Nb", "L U' L' U L F U F' L' U' L F' L F L' U L'", 1.17],
+];
+
+const ranks = (v: number[]): number[] => {
+  const sorted = v.map((x, i) => [x, i] as const).sort((a, b) => a[0] - b[0]);
+  const out = new Array<number>(v.length);
+  for (let i = 0; i < sorted.length; ) {
+    let j = i;
+    while (j < sorted.length && sorted[j]![0] === sorted[i]![0]) j++;
+    for (let k = i; k < j; k++) out[sorted[k]![1]] = (i + j - 1) / 2;
+    i = j;
+  }
+  return out;
+};
+const correlation = (a: number[], b: number[]): number => {
+  const mean = (v: number[]) => v.reduce((x, y) => x + y, 0) / v.length;
+  const ma = mean(a), mb = mean(b);
+  let ab = 0, aa = 0, bb = 0;
+  for (let i = 0; i < a.length; i++) {
+    ab += (a[i]! - ma) * (b[i]! - mb);
+    aa += (a[i]! - ma) ** 2;
+    bb += (b[i]! - mb) ** 2;
+  }
+  return ab / Math.sqrt(aa * bb);
+};
+
+describe("executionCost", () => {
+  test("orders timed algorithms as their times do, better than their length does", () => {
+    const times = TIMED.map(([, , s]) => s);
+    const costs = TIMED.map(([, alg]) => executionCost(alg)!);
+    const lengths = TIMED.map(([, alg]) => parseAlg(alg).filter((m) => !"xyz".includes(m.family)).length);
+    const byCost = correlation(ranks(costs), ranks(times));
+    expect(byCost).toBeGreaterThan(0.9);
+    expect(byCost).toBeGreaterThan(correlation(ranks(lengths), ranks(times)));
+  });
+
+  test("the costs it gives (a change here changes every stored cost)", () => {
+    expect(executionCost("R U R' U'")).toBe(3.4);
+    expect(executionCost("R U R' U' R' F R2 U' R' U' R U R' F'")).toBe(14.4);
+    expect(executionCost("F R U R' U' F'")).toBe(7.4);
+    expect(executionCost("r U R' U' r' F R F'")).toBe(11.2);
+    expect(executionCost("M2 U M2 U2 M2 U M2")).toBe(14.6);
+    expect(executionCost("x R' U R' D2 R U' R' D2 R2")).toBe(12.6);
+  });
+
+  test("awkward turns cost more than easy ones of the same length", () => {
+    expect(executionCost("B B B B")!).toBeGreaterThan(executionCost("R U R' U'")! * 2);
+    expect(executionCost("y R U R'")!).toBeGreaterThan(executionCost("R U R'")! + 2);
+    expect(executionCost("R2 U2 R2")!).toBeGreaterThan(executionCost("R U R")!);
+  });
+
+  test("the left hand's cost is the mirrored algorithm's", () => {
+    for (const [, alg] of TIMED) {
+      expect(executionCost(alg, { hand: "left" })).toBe(executionCost(formatAlg(mirrorLR(parseAlg(alg)))));
+    }
+    expect(executionCost("F R U R' U' F'", { hand: "left" })).toBe(8.8);
+    expect(executionCost("R U R' U'", { hand: "left" })).toBe(3.6);
+    expect(executionCost("L' U' L U", { hand: "left" })).toBe(executionCost("R U R' U'"));
+  });
+
+  test("an AUF is left out unless asked for", () => {
+    expect(executionCost("U R U R' U'")).toBe(executionCost("R U R'"));
+    expect(executionCost("U R U R' U'", { countAuf: true })!).toBeGreaterThan(executionCost("R U R'")!);
+    expect(executionCost("U2")).toBe(0);
+    // One turn at each end, and only a U: the rest is the algorithm's.
+    expect(executionCost("U U R U R'")).toBe(3.9);
+    expect(executionCost("R U R' U'", { countAuf: true })!).toBeGreaterThan(executionCost("R U R' U'")!);
+  });
+
+  test("moves or text, and null for what isn't an algorithm", () => {
+    expect(executionCost(parseAlg("R U R' U'"))).toBe(executionCost("R U R' U'"));
+    expect(executionCost("Rw U Rw'")).toBe(executionCost("r U r'"));
+    expect(executionCost("R Q")).toBeNull();
+    expect(executionCost("")).toBe(0);
+  });
+
+  test("weights are the caller's to change", () => {
+    expect(executionCost("R2 U2 R2", { weights: { double: 3 } })!).toBeGreaterThan(executionCost("R2 U2 R2")!);
+    expect(executionCost("R U R'", { weights: EXECUTION_WEIGHTS })).toBe(executionCost("R U R'"));
+    // A weight that isn't one is the default.
+    for (const double of [undefined, NaN, -1, Infinity]) expect(executionCost("R2 U2 R2", { weights: { double } })).toBe(executionCost("R2 U2 R2"));
+    expect(Object.isFrozen(EXECUTION_WEIGHTS)).toBe(true);
+  });
+});

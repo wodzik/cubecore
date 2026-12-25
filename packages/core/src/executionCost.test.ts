@@ -75,7 +75,7 @@ describe("executionCost", () => {
 
   test("awkward turns cost more than easy ones of the same length", () => {
     expect(executionCost("B B B B")!).toBeGreaterThan(executionCost("R U R' U'")! * 2);
-    expect(executionCost("y R U R'")!).toBeGreaterThan(executionCost("R U R'")! + 2);
+    expect(executionCost("R y R U R'")!).toBeGreaterThan(executionCost("R R U R'")! + 2);
     expect(executionCost("R2 U2 R2")!).toBeGreaterThan(executionCost("R U R")!);
   });
 
@@ -92,6 +92,13 @@ describe("executionCost", () => {
     expect(executionCost("U R U R' U'")).toBe(executionCost("R U R'"));
     expect(executionCost("U R U R' U'", { countAuf: true })!).toBeGreaterThan(executionCost("R U R'")!);
     expect(executionCost("U2")).toBe(0);
+    // A y before the first turn is an AUF too; a rotation after the last is never turned.
+    expect(executionCost("y R U2 R' U' R U' R' y'")).toBe(executionCost("R U2 R' U' R U' R'"));
+    expect(executionCost("y U R U R' U' y'")).toBe(executionCost("R U R'"));
+    expect(executionCost("y2")).toBe(0);
+    expect(executionCost("R U R' x", { countAuf: true })).toBe(executionCost("R U R'", { countAuf: true }));
+    expect(executionCost("y R U R'", { countAuf: true })!).toBeGreaterThan(executionCost("R U R'", { countAuf: true })! + 2);
+    expect(executionCost("R U y R U R'")!).toBeGreaterThan(executionCost("R U R U R'")!);
     // One turn at each end, and only a U: the rest is the algorithm's.
     expect(executionCost("U U R U R'")).toBe(3.9);
     expect(executionCost("R U R' U'", { countAuf: true })!).toBeGreaterThan(executionCost("R U R' U'")!);

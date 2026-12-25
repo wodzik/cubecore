@@ -67,8 +67,8 @@ export interface ExecutionCostOptions {
   hand?: "right" | "left";
   weights?: Partial<ExecutionWeights>;
   /**
-   * Count a U turn at the start and at the end (default: one at each end is left out — an AUF goes with the case, not
-   * the algorithm). Set it for algorithms that end on a U of their own: an F2L insert, a trigger.
+   * Count a U turn at the start and at the end, and a y before the first turn (default: one U at each end and that y
+   * are left out — an AUF goes with the case, not the algorithm). Set it for algorithms that end on a U of their own: an F2L insert, a trigger.
    */
   countAuf?: boolean;
 }
@@ -100,6 +100,16 @@ export function executionCost(alg: string | readonly Move[], options: ExecutionC
     return null; // not an algorithm
   }
   if (options.hand === "left") moves = mirrorLR(moves);
+  // A rotation after the last turn is never turned: notation, not execution.
+  let end = moves.length;
+  while (end > 0 && "xyz".includes(moves[end - 1]!.family)) end--;
+  moves = moves.slice(0, end);
+  // A y before the first turn is an AUF by another name (the case, met from another side): gone with it.
+  if (!options.countAuf) {
+    let lead = 0;
+    while (lead < moves.length && (moves[lead]!.family === "y" || moves[lead]!.family === "U")) lead++;
+    if (lead < moves.length || moves.every((m) => m.family === "y")) moves = [...moves.slice(0, lead).filter((m) => m.family !== "y"), ...moves.slice(lead)];
+  }
 
   // ── Trangium's simulation of one stretch of the algorithm from one grip, as written there ──
   function test(splitSeq: readonly string[], lGrip: number, rGrip: number, speed: number): Run | null {

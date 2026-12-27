@@ -83,7 +83,7 @@ describe("executionCost", () => {
     for (const [, alg] of TIMED) {
       expect(executionCost(alg, { hand: "left" })).toBe(executionCost(formatAlg(mirrorLR(parseAlg(alg)))));
     }
-    expect(executionCost("F R U R' U' F'", { hand: "left" })).toBe(7.7);
+    expect(executionCost("F R U R' U' F'", { hand: "left" })).toBe(8.4);
     expect(executionCost("R U R' U'", { hand: "left" })).toBe(3.5);
     expect(executionCost("L' U' L U", { hand: "left" })).toBe(executionCost("R U R' U'"));
   });
@@ -110,6 +110,13 @@ describe("executionCost", () => {
     expect(executionCost("F R U R' U' F'", { weights: { ...plain, twoGen: 0.5 } })).toBe(executionCost("F R U R' U' F'", { weights: plain }));
     // A wide u is dearer than a U, and a B than what its fingering alone makes of it.
     expect(executionCost("R u R'")!).toBeGreaterThan(executionCost("R U R'")!);
+    expect(executionCost("R u R'")).toBe(4.4);
+    expect(executionCost("R B R'")).toBe(3.7);
+    // An F' before any R is the right thumb's, as it was.
+    expect(executionCost("D F' D'")).toBe(4.9);
+    // Triggers: mirrors and inverses too; one that ends on the AUF isn't turned whole.
+    for (const t of ["L' U' L U", "U' R' U R", "U L U' L'", "r U r' U'", "L F' L' F"]) expect(executionCost(`F ${t} F`, { weights: { ...plain, trigger: 0.5 } })).toBe(executionCost(`F ${t} F`, { weights: plain })! - 0.5);
+    expect(executionCost("F R U R' U'", { weights: { ...plain, trigger: 0.5 } })).toBe(executionCost("F R U R' U'", { weights: plain }));
     expect(executionCost("R B R'", { weights: { ...plain, back: 1 } })).toBe(executionCost("R B R'", { weights: plain })! + 1);
   });
 

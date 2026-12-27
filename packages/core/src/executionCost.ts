@@ -81,14 +81,14 @@ export interface ExecutionWeights {
   wide: number;
   /** A B turn, over what the fingering makes of it. */
   back: number;
-  /** Off for each trigger in the algorithm (the sexy move, the sledgehammer, their inverses and mirrors): turned as one thing. */
+  /** Off for each trigger in the algorithm as it's turned (the sexy move, the sledgehammer, their inverses and mirrors; not one whose U is the AUF left out). */
   trigger: number;
-  /** An algorithm of two kinds of turn only (R and U, M and U), times this. */
+  /** An algorithm of two kinds of turn only, whichever they are (R and U, M and U), times this. */
   twoGen: number;
 }
 
 /** The triggers, by their first of four turns; R may be r, and each has its mirror. */
-const TRIGGERS = [/^[Rr] U [Rr]' U'$/, /^U [Rr] U' [Rr]'$/, /^[Rr]' F [Rr] F'$/, /^F [Rr]' F' [Rr]$/, /^[Rr]' U' [Rr] U$/, /^[Ll]' U' [Ll] U$/, /^U' [Ll]' U [Ll]$/, /^[Ll] F' [Ll]' F$/, /^F' [Ll] F [Ll]'$/, /^[Ll] U [Ll]' U'$/];
+const TRIGGERS = [/^[Rr] U [Rr]' U'$/, /^U [Rr] U' [Rr]'$/, /^[Rr]' F [Rr] F'$/, /^F [Rr]' F' [Rr]$/, /^[Rr]' U' [Rr] U$/, /^U' [Rr]' U [Rr]$/, /^U [Ll] U' [Ll]'$/, /^[Ll]' U' [Ll] U$/, /^U' [Ll]' U [Ll]$/, /^[Ll] F' [Ll]' F$/, /^F' [Ll] F [Ll]'$/, /^[Ll] U [Ll]' U'$/];
 function triggers(turns: readonly string[]): number {
   let n = 0;
   for (let i = 0; i + 4 <= turns.length; ) {
@@ -176,7 +176,7 @@ export function executionCost(alg: string | readonly Move[], options: ExecutionC
       let rOhCool = -1;
       let lWrist = lGrip;
       let rWrist = rGrip;
-      let grip = 0; // (not held either way yet: the first R, r, L or l says which)
+      let grip = 0; // (not held either way yet: the first R, r, L or l says which; till then it does for the right thumb's F', as the original's did)
       let udgrip = -1;
       let prevSpeed: number | null = null;
       let firstMoveSpeed: number | null = null;
@@ -404,14 +404,14 @@ export function executionCost(alg: string | readonly Move[], options: ExecutionC
                   } else if (rWrist == -1 && overwork(rIndex, "uflick") == 0 && prevMove[0] != "U") {
                       speed += pushMult;
                       rIndex = [speed, "home"]
-                  } else if (rWrist == -1 && grip == 1) {
+                  } else if (rWrist == -1 && grip != -1) {
                       speed += overwork(rThumb, "top", 0.9*overWorkMult)
                       speed += overwork(rIndex, "top");
                       if (prevMove[0] == "D") {speed += 1.8} else {speed += 1};
                       rWrist++;
                       rThumb = [speed, "rightu"];
                       rIndex = [speed, "top"]
-                  } else if (rWrist == 0 && grip == 1) {
+                  } else if (rWrist == 0 && grip != -1) {
                       speed += overwork(rThumb, "bottom")
                       speed += overwork(rIndex, "top");
                       if (prevMove[0] == "D") {speed += 2.05} else {speed += 1.25};

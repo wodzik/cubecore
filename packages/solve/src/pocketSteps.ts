@@ -4,6 +4,7 @@
  * of one colour, or a whole layer) and then does the rest: in one go (CLL
  * after a layer, EG after a face), or in two — the side across made one
  * colour, then the corners put in their places (Ortega; the beginner's way).
+ * A last turn of the top is no step: with only that left, the rest was one go.
  *
  * A 2x2 has no centres, so a side is made wherever it is made, and which
  * colour it is isn't asked. The steps are of the first position of each kind
@@ -46,6 +47,10 @@ export function pocketOriented(state: State, of?: readonly string[]): boolean {
   return [0, 1, 2].some((a) => s[a] !== null && s[a + 3] !== null && (!of || of.includes(s[a]!) || of.includes(s[a + 3]!)));
 }
 
+const TURNS = ["R", "U", "F"].flatMap((f) => [f, `${f}2`, `${f}'`]);
+/** One turn from solved. */
+const turnAway = (state: State): boolean => TURNS.some((t) => isPocketSolved(applyMoves(state, t)));
+
 /** The steps of a solve of `moves` from `start`. */
 export function pocketSteps(start: State, moves: readonly Move[]): PocketSteps {
   const states: State[] = [start];
@@ -64,7 +69,8 @@ export function pocketSteps(start: State, moves: readonly Move[]): PocketSteps {
   // The side across, one colour — over the first side, back whole: an algorithm's middle can show two other sides so.
   const colours = sides(states[made]!).filter((c): c is string => c !== null);
   let oriented = -1;
-  for (let k = made; k <= end && oriented < 0; k++) if (pocketOriented(states[k]!, colours)) oriented = k;
+  // (A turn from solved is solved but for the last turn of the top — an algorithm's own, often: no step of its own.)
+  for (let k = made; k <= end && oriented < 0; k++) if (pocketOriented(states[k]!, colours) && !(solvedAt >= 0 && k < end && turnAway(states[k]!))) oriented = k;
   // (Solved is oriented: reached only there, the rest was one go. A solve left unfinished has what it got to.)
   if (oriented < 0 || (oriented === end && solvedAt >= 0)) steps.push(step("last", made, end));
   else {

@@ -36,6 +36,11 @@ describe("pocketSteps", () => {
     expect(shape(got)).toBe("side 0-4, last 4-12");
   });
 
+  test("an algorithm that ends on a turn of the top is one go: that turn is no step of its own", () => {
+    expect(shape(solve("F' U F R2", SUNE, "U'").got)).toBe("side 0-4, last 4-12");
+    expect(shape(solve("F' U F R2", "U", ANTISUNE, "U2").got)).toBe("side 0-4, last 4-13");
+  });
+
   test("the top one colour already when the side is made: no step to orient", () => {
     const { got } = solve("F' U F R2", DIAGONAL, "U'");
     expect(shape(got)).toBe("side 0-4, permute 4-22");

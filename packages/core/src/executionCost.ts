@@ -16,8 +16,9 @@
  * - an M turn is the ring and middle fingers': the index is left where it
  *   was, free for the U turn after it (the original parks it, and a U after
  *   an M then costs a regrip: `r U R' U' M U R U' R'` came to 17.9);
- * - the first of R, r, L or l sets the grip free (the original starts in R's,
- *   so an algorithm that begins with r or L paid for a change it never makes);
+ * - the first of R, r, L or l sets the grip free, at the start and after each
+ *   regrip (the original starts in R's, so an algorithm that begins with r
+ *   or L paid for a change it never makes);
  * - `offHand`: a wrist turn by the hand that doesn't lead costs more;
  * - `slice` is 2.5, not 1.25: algorithms with S and E came out far easier
  *   than anyone finds them;

@@ -30,7 +30,7 @@ export interface PocketStep {
 export interface PocketSteps {
   /** What the first side was when it was made: a face, or a whole layer; null: none was made. */
   side: "face" | "layer" | null;
-  /** The colours (a solved cube's face letters) of the sides that were whole when it was made: the first side's — and, now and then, another's that was whole with it. */
+  /** The colour (a solved cube's face letter) of the first side. Now and then two: another side was whole with it, and the solve didn't say which was meant (it does where the top was made one colour over one). */
   colours: string[];
   steps: PocketStep[];
   /** The solve got to solved (what was turned after that is no step's). */
@@ -79,6 +79,10 @@ export function pocketSteps(start: State, moves: readonly Move[]): PocketSteps {
   else {
     if (oriented > made) steps.push(step("orient", made, oriented));
     if (oriented < end || solvedAt >= 0) steps.push(step("permute", oriented, end));
+    // Which of two sides whole at once was the first is told now: the one the top came one colour over.
+    const at = sides(states[oriented]!);
+    const under = colours.filter((c) => at.some((side, a) => side === c && at[(a + 3) % 6] !== null));
+    return { side, colours: under, steps, solved: solvedAt >= 0 };
   }
   return { side, colours, steps, solved: solvedAt >= 0 };
 }

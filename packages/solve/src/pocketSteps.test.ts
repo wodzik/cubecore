@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { applyMoves, formatAlg, invert, isPocketSolved, parseAlg, solvedState } from "@cubecore/core";
+import { applyMoves, formatAlg, invert, isPocketSolved, parseAlg, solvedState, pocketFacelets } from "@cubecore/core";
 import { pocketScramble } from "./pocket";
 import { pocketGoalDone, pocketGoalSolutions } from "./pocketGoals";
 import { pocketKey, pocketOriented, pocketOrientedBy, pocketSolvedBy, pocketSolvedPositions, pocketSteps } from "./pocketSteps";
@@ -53,6 +53,15 @@ describe("pocketSteps", () => {
     expect(got.steps[got.steps.length - 1]!.to).toBe(5);
   });
 
+  test("two sides whole when the first is made: the one the top comes one colour over is the first", () => {
+    // (Pi and PBL Opp over a layer, a turn of the top first: with the layer made, a side beside it is whole too.)
+    const { start, got } = solve("F' U F R2", "U F R U R' U' R U R' U' F'", "R U' R' U' F2 U' R U R' U F2");
+    expect(shape(got)).toBe("side 0-4, orient 4-15, permute 15-26");
+    const at = pocketFacelets(applyMoves(start, "F' U F R2"));
+    expect([0, 1, 2, 3, 4, 5].filter((f) => new Set(at.slice(f * 4, f * 4 + 4)).size === 1).length).toBe(2);
+    expect(got.colours).toEqual(["D"]);
+  });
+
   test("the top one colour already when the side is made: no step to orient", () => {
     const { got } = solve("F' U F R2", DIAGONAL, "U'");
     expect(shape(got)).toBe("side 0-4, permute 4-22");
@@ -103,6 +112,12 @@ describe("a case by the algorithm that does it", () => {
     // The last turn of the top is needed, and no other side's will do.
     expect(pocketSolvedBy(before(`${SUNE} U`), SUNE)).toBe(true);
     expect(pocketSolvedBy(before(`${SUNE} R`), SUNE)).toBe(false);
+    // A turn of the top before it, where that is no turn of the whole cube (both layers are open), and a hold about the top.
+    const both = "R2 U' B2 U2 R2 U' R2";
+    expect(pocketSolvedBy(before(`U ${both}`), both)).toBe(true);
+    expect(pocketSolvedBy(applyMoves(before(both), "y"), both)).toBe(true);
+    // An orientation has to leave the side held down whole.
+    expect(pocketOrientedBy(before("R U R' U' R' F R F'"), "F R2 U' R2")).toBe(false);
     // Holds turned about the top too.
     expect(pocketSolvedBy(applyMoves(before(SUNE), "y"), SUNE)).toBe(true);
   });

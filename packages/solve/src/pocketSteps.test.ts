@@ -41,6 +41,18 @@ describe("pocketSteps", () => {
     expect(shape(solve("F' U F R2", "U", ANTISUNE, "U2").got)).toBe("side 0-4, last 4-13");
   });
 
+  test("two other sides whole in an algorithm's middle is no top made one colour", () => {
+    // (Before its last four turns the first side is open, and two sides beside it are whole.)
+    const { got } = solve("y2 R' U R U' R2 F R F' R U R' U' R U");
+    expect(got.steps.some((s) => s.id === "orient")).toBe(false);
+  });
+
+  test("solved on the way, and turned on: the steps end where it was solved", () => {
+    const got = pocketSteps(applyMoves(solvedState(), "R U R' U' R"), parseAlg("R' U R U' R' U R"));
+    expect(got.solved).toBe(true);
+    expect(got.steps[got.steps.length - 1]!.to).toBe(5);
+  });
+
   test("the top one colour already when the side is made: no step to orient", () => {
     const { got } = solve("F' U F R2", DIAGONAL, "U'");
     expect(shape(got)).toBe("side 0-4, permute 4-22");
@@ -88,6 +100,27 @@ describe("a case by the algorithm that does it", () => {
       expect(pocketSolvedBy(state, SWAP)).toBe(false);
     }
     expect(pocketSolvedBy(solvedState(), SUNE)).toBe(false);
+    // The last turn of the top is needed, and no other side's will do.
+    expect(pocketSolvedBy(before(`${SUNE} U`), SUNE)).toBe(true);
+    expect(pocketSolvedBy(before(`${SUNE} R`), SUNE)).toBe(false);
+    // Holds turned about the top too.
+    expect(pocketSolvedBy(applyMoves(before(SUNE), "y"), SUNE)).toBe(true);
+  });
+
+  test("an algorithm that turns the whole cube is the same algorithm: the last turn is of the top as it was held", () => {
+    const tilted = `x L U R' U' L' U R U'`; // (an OLL written from a tilted hold)
+    const level = `${tilted} x'`;
+    for (const tail of ["", "U", "U2"]) {
+      const state = before(`${level} ${tail}`);
+      expect(pocketSolvedBy(state, tilted)).toBe(pocketSolvedBy(state, level));
+      expect(pocketOrientedBy(applyMoves(state, invert(parseAlg(SWAP))), tilted)).toBe(pocketOrientedBy(applyMoves(state, invert(parseAlg(SWAP))), level));
+    }
+    // (A CLL written to end tilted: its own case, a last turn of the top needed.)
+    const ends = "y R B R' U' R' U R F' z";
+    expect(pocketSolvedBy(before(`${ends} z' U`), ends)).toBe(true);
+    const mixed = before(`${level} U ${SWAP}`);
+    expect(pocketOrientedBy(mixed, tilted)).toBe(true);
+    expect(pocketOrientedBy(before(`${ANTISUNE} U2 ${SWAP}`), tilted)).toBe(false);
   });
 
   test("oriented by: the algorithm that makes the top one colour over a side of one colour, and no other", () => {
@@ -98,5 +131,12 @@ describe("a case by the algorithm that does it", () => {
     expect(pocketOrientedBy(state, ANTISUNE)).toBe(false);
     // No side of one colour to hold down: nothing orients it.
     expect(pocketOrientedBy(applyMoves(solvedState(), "R U F R' U2 F'"), SUNE)).toBe(false);
+    // Which side is down, said: the first side's colour, and no other.
+    const { colours } = pocketSteps(state, []);
+    expect(colours.length).toBe(1);
+    expect(pocketOrientedBy(state, SUNE, colours)).toBe(true);
+    expect(pocketOrientedBy(state, SUNE, ["FRUDLB".split("").find((c) => !colours.includes(c))!])).toBe(false);
+    // The side held down has to stay whole.
+    expect(pocketOrientedBy(state, `${SUNE} R`)).toBe(false);
   });
 });

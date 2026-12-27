@@ -12,7 +12,7 @@
  * was making is taken for it.
  */
 
-import { type Move, type State, applyMove, applyMoves, isPocketSolved, pocketFacelets } from "@cubecore/core";
+import { type Move, type State, applyMove, applyMoves, invert, isPocketSolved, parseAlg, pocketFacelets } from "@cubecore/core";
 import { pocketGoalDone } from "./pocketGoals";
 
 export type PocketStepId = "side" | "orient" | "permute" | "last";
@@ -30,8 +30,10 @@ export interface PocketStep {
 export interface PocketSteps {
   /** What the first side was when it was made: a face, or a whole layer; null: none was made. */
   side: "face" | "layer" | null;
+  /** The colours (a solved cube's face letters) of the sides that were whole when it was made: the first side's — and, now and then, another's that was whole with it. */
+  colours: string[];
   steps: PocketStep[];
-  /** The solve ended solved. */
+  /** The solve got to solved (what was turned after that is no step's). */
   solved: boolean;
 }
 
@@ -48,7 +50,7 @@ export function pocketOriented(state: State, of?: readonly string[]): boolean {
 }
 
 const TURNS = ["R", "U", "F"].flatMap((f) => [f, `${f}2`, `${f}'`]);
-/** One turn from solved. */
+/** One turn from solved (of any side: the top is wherever the solver has it). */
 const turnAway = (state: State): boolean => TURNS.some((t) => isPocketSolved(applyMoves(state, t)));
 
 /** The steps of a solve of `moves` from `start`. */
@@ -61,13 +63,14 @@ export function pocketSteps(start: State, moves: readonly Move[]): PocketSteps {
 
   let made = -1;
   for (let k = 0; k <= end && made < 0; k++) if (pocketGoalDone(states[k]!, "face")) made = k;
-  if (made < 0) return { side: null, steps: [step("side", 0, end)], solved: false };
+  if (made < 0) return { side: null, colours: [], steps: [step("side", 0, end)], solved: false };
   const side = pocketGoalDone(states[made]!, "layer") ? "layer" : "face";
   const steps = [step("side", 0, made)];
-  if (made === end) return { side, steps, solved: solvedAt >= 0 };
-
   // The side across, one colour — over the first side, back whole: an algorithm's middle can show two other sides so.
+  // (Two sides whole when the first was made: either may be it, and the solve is read by whichever comes true first.)
   const colours = sides(states[made]!).filter((c): c is string => c !== null);
+  if (made === end) return { side, colours, steps, solved: solvedAt >= 0 };
+
   let oriented = -1;
   // (A turn from solved is solved but for the last turn of the top — an algorithm's own, often: no step of its own.)
   for (let k = made; k <= end && oriented < 0; k++) if (pocketOriented(states[k]!, colours) && !(solvedAt >= 0 && k < end && turnAway(states[k]!))) oriented = k;
@@ -77,24 +80,33 @@ export function pocketSteps(start: State, moves: readonly Move[]): PocketSteps {
     if (oriented > made) steps.push(step("orient", made, oriented));
     if (oriented < end || solvedAt >= 0) steps.push(step("permute", oriented, end));
   }
-  return { side, steps, solved: solvedAt >= 0 };
+  return { side, colours, steps, solved: solvedAt >= 0 };
 }
 
 /** The 24 ways to hold a cube, as rotations. */
-const HOLDS = ["", "x", "x2", "x'", "z", "z'"].flatMap((a) => ["", "y", "y2", "y'"].map((b) => `${a} ${b}`.trim()));
-const TOPS = ["", "U", "U2", "U'"];
+const HOLDS = ["", "x", "x2", "x'", "z", "z'"].flatMap((a) => ["", "y", "y2", "y'"].map((b) => parseAlg(`${a} ${b}`.trim())));
+const TOPS = ["", "U", "U2", "U'"].map((t) => parseAlg(t));
 const D = 3;
+const isRotation = (m: Move): boolean => m.family === "x" || m.family === "y" || m.family === "z";
+/** The algorithm, and the rotations that put the cube back as it was held (a turn of a face turns nothing of the hold). */
+function levelled(alg: string | readonly Move[]): { moves: readonly Move[]; level: Move[] } {
+  const moves = typeof alg === "string" ? parseAlg(alg) : alg;
+  return { moves, level: invert(moves.filter(isRotation)) };
+}
 
 /**
  * Does this algorithm solve the position — held some way, after some turn of
- * the top, and but for a last turn of the top? (A case of CLL, EG or PBL is
- * the positions its algorithm solves so.)
+ * the top, and but for a last turn of the top (the top as it was held, where
+ * the algorithm turns the whole cube)? A case of CLL, EG or PBL is the
+ * positions its algorithm solves so. (No algorithm at all "solves" a position
+ * a turn of the top from solved.)
  */
 export function pocketSolvedBy(state: State, alg: string | readonly Move[]): boolean {
+  const { moves, level } = levelled(alg);
   return HOLDS.some((hold) => {
     const held = applyMoves(state, hold);
     return TOPS.some((top) => {
-      const after = applyMoves(applyMoves(held, top), alg);
+      const after = applyMoves(applyMoves(applyMoves(held, top), moves), level);
       return TOPS.some((last) => isPocketSolved(applyMoves(after, last)));
     });
   });
@@ -102,17 +114,21 @@ export function pocketSolvedBy(state: State, alg: string | readonly Move[]): boo
 
 /**
  * Does this algorithm make the top one colour — the cube held with a side of
- * one colour down, after some turn of the top, and the bottom left one colour?
- * (A case of an orientation set — Ortega's OLL — is the positions its
- * algorithm does that to.)
+ * one colour down (`down`: of one of these colours, as `pocketSteps` gives
+ * the first side's), after some turn of the top, and that side left whole?
+ * A case of an orientation set — Ortega's OLL — is the positions its
+ * algorithm does that to. A position with two sides of one colour is a case
+ * over each: say which is down, where it is known.
  */
-export function pocketOrientedBy(state: State, alg: string | readonly Move[]): boolean {
+export function pocketOrientedBy(state: State, alg: string | readonly Move[], down?: readonly string[]): boolean {
+  const { moves, level } = levelled(alg);
   return HOLDS.some((hold) => {
     const held = applyMoves(state, hold);
-    if (sides(held)[D] === null) return false;
+    const under = sides(held)[D];
+    if (under === null || under === undefined || (down && !down.includes(under))) return false;
     return TOPS.some((top) => {
-      const s = sides(applyMoves(applyMoves(held, top), alg));
-      return s[0] !== null && s[D] !== null;
+      const after = sides(applyMoves(applyMoves(applyMoves(held, top), moves), level));
+      return after[0] !== null && after[D] === under;
     });
   });
 }

@@ -150,6 +150,15 @@ describe("a case by the algorithm that does it", () => {
     expect(use.last).toEqual([]);
     expect(pocketOriented(applyMoves(mixed, all(use)))).toBe(true);
     expect(pocketOrientWith(mixed, ANTISUNE)).toBeNull();
+    // An orientation written from a tilted hold: the cube is turned back after it, the first side under it again.
+    const tiltedOll = "x L U R' U' L' U R U'";
+    const from = before(`${tiltedOll} x' U ${SWAP}`);
+    const tiltedUse = pocketOrientWith(from, tiltedOll, ["D"])!;
+    expect(tiltedUse.last).toEqual(parseAlg("x'"));
+    expect(pocketFacelets(applyMoves(from, all(tiltedUse))).slice(12, 16)).toBe("DDDD");
+    // Of two holds that do, the one that turns the cube less: none, here.
+    expect(pocketOrientWith(before(`${SUNE} ${SWAP}`), SUNE)!.hold).toEqual([]);
+    expect(pocketSolveWith(applyMoves(before(SUNE), "y"), SUNE)!.hold.length).toBe(1);
     expect(pocketOrientWith(before(`${SUNE} U ${SWAP}`), SUNE, ["D"])).toEqual({ hold: [], top: [], alg: parseAlg(SUNE), last: [] });
     expect(pocketOrientWith(before(`${SUNE} U ${SWAP}`), SUNE, ["R"])).toBeNull();
   });

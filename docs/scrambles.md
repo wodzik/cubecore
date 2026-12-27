@@ -213,3 +213,24 @@ face and a layer in any colour and in two — every other colour is one of the
 two with the cube held another way — and the whole cube.
 
 A cube with a corner twisted in place is not a position: these throw.
+
+#### The steps a solve went through
+
+`pocketSteps(start, moves)` tells a solve's steps from its positions, without
+a method being named: the first side (`side`: a `"face"` or a whole
+`"layer"`), then the rest — in one go (`"last"`: CLL after a layer, EG after
+a face) or in two (`"orient"`: the side across one colour, `"permute"`: the
+corners home). Each step has its moves (`from` up to `to`) and the position
+it began from; a step that was there already has none, and is left out
+(the first side is always given).
+
+```ts
+import { pocketSteps, pocketSolvedBy, pocketOrientedBy } from "@wodzik/cubecore/solve";
+
+const { side, steps, solved } = pocketSteps(scrambled, moves);
+pocketSolvedBy(steps[1].state, "R U R' U R U2 R'");   // this algorithm solves it, from some hold and turn of the top
+pocketOrientedBy(steps[1].state, "R U R' U R U2 R'"); // …makes the top one colour over a side of one colour
+```
+
+A case of a set is the positions its algorithm does: `pocketSolvedBy` for CLL,
+EG and PBL, `pocketOrientedBy` for an orientation set.

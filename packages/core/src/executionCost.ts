@@ -9,7 +9,24 @@
  *
  * The simulation is Trangium's Movecount Coefficient calculator
  * (https://trangium.github.io/MovecountCoefficient/, algSpeed.js), ported
- * with its rules and default weights unchanged:
+ * with its rules and default weights, but for these things changed after its
+ * choices were put beside what cubers use (speedcubedb's votes and acubemy's
+ * recommended algorithm for the 57 OLLs, see `EXECUTION_WEIGHTS`):
+ *
+ * - an M turn is the ring and middle fingers': the index is left where it
+ *   was, free for the U turn after it (the original parks it, and a U after
+ *   an M then costs a regrip: `r U R' U' M U R U' R'` came to 17.9);
+ * - the first of R, r, L or l sets the grip free (the original starts in R's,
+ *   so an algorithm that begins with r or L paid for a change it never makes);
+ * - `offHand`: a wrist turn by the hand that doesn't lead costs more;
+ * - `slice` is 2.5, not 1.25: algorithms with S and E came out far easier
+ *   than anyone finds them;
+ * - `wide` and `back`: a wide u or d costs more than a U or a D (the original
+ *   has u at a U's cost), and a B turn more than its fingering alone;
+ * - `trigger` and `twoGen`, both off by default: what's well known isn't
+ *   easier to turn, and with them on the model agrees less with the timed
+ *   algorithms it is tested against.
+ *
  *
  *   MIT License — Copyright (c) 2021 trangium
  *   Permission is hereby granted, free of charge, to any person obtaining a
@@ -58,9 +75,31 @@ export interface ExecutionWeights {
   moveBlock: number;
   /** A y or z rotation. */
   rotation: number;
+  /** A wrist turn by the hand that doesn't lead (L, for the right), times the leading hand's. */
+  offHand: number;
+  /** A wide u or d turn, over a U's or a D's. */
+  wide: number;
+  /** A B turn, over what the fingering makes of it. */
+  back: number;
+  /** Off for each trigger in the algorithm (the sexy move, the sledgehammer, their inverses and mirrors): turned as one thing. */
+  trigger: number;
+  /** An algorithm of two kinds of turn only (R and U, M and U), times this. */
+  twoGen: number;
 }
 
-export const EXECUTION_WEIGHTS: Readonly<ExecutionWeights> = Object.freeze({ wrist: 0.8, push: 1.3, ring: 1.4, destabilize: 0.5, regrip: 1, double: 1.65, slice: 1.25, overwork: 2.25, moveBlock: 0.8, rotation: 3.5 });
+/** The triggers, by their first of four turns; R may be r, and each has its mirror. */
+const TRIGGERS = [/^[Rr] U [Rr]' U'$/, /^U [Rr] U' [Rr]'$/, /^[Rr]' F [Rr] F'$/, /^F [Rr]' F' [Rr]$/, /^[Rr]' U' [Rr] U$/, /^[Ll]' U' [Ll] U$/, /^U' [Ll]' U [Ll]$/, /^[Ll] F' [Ll]' F$/, /^F' [Ll] F [Ll]'$/, /^[Ll] U [Ll]' U'$/];
+function triggers(turns: readonly string[]): number {
+  let n = 0;
+  for (let i = 0; i + 4 <= turns.length; ) {
+    const four = turns.slice(i, i + 4).join(" ");
+    if (TRIGGERS.some((t) => t.test(four))) (n++, (i += 4));
+    else i++;
+  }
+  return n;
+}
+
+export const EXECUTION_WEIGHTS: Readonly<ExecutionWeights> = Object.freeze({ wrist: 0.8, push: 1.3, ring: 1.4, destabilize: 0.5, regrip: 1, double: 1.65, slice: 2.5, overwork: 2.25, moveBlock: 0.8, rotation: 3.5, offHand: 1.2, wide: 1, back: 0.6, trigger: 0, twoGen: 1 });
 
 export interface ExecutionCostOptions {
   /** The hand that leads; "left" costs the algorithm mirrored left for right. Default "right". */
@@ -99,7 +138,7 @@ export function executionCost(alg: string | readonly Move[], options: ExecutionC
     const given = options.weights?.[k];
     if (typeof given === "number" && Number.isFinite(given) && given >= 0) w[k] = given;
   }
-  const wristMult = w.wrist, pushMult = w.push, ringMult = w.ring, destabilize = w.destabilize, addRegrip = w.regrip, double = w.double, sesliceMult = w.slice, overWorkMult = w.overwork, moveblock = w.moveBlock, rotation = w.rotation;
+  const wristMult = w.wrist, pushMult = w.push, ringMult = w.ring, destabilize = w.destabilize, addRegrip = w.regrip, double = w.double, sesliceMult = w.slice, overWorkMult = w.overwork, moveblock = w.moveBlock, rotation = w.rotation, off = w.offHand;
   let moves: readonly Move[];
   try {
     moves = typeof alg === "string" ? parseAlg(alg) : alg;
@@ -137,7 +176,7 @@ export function executionCost(alg: string | readonly Move[], options: ExecutionC
       let rOhCool = -1;
       let lWrist = lGrip;
       let rWrist = rGrip;
-      let grip = 1;
+      let grip = 0; // (not held either way yet: the first R, r, L or l says which)
       let udgrip = -1;
       let prevSpeed: number | null = null;
       let firstMoveSpeed: number | null = null;
@@ -423,15 +462,15 @@ export function executionCost(alg: string | readonly Move[], options: ExecutionC
                   break;
               case "L":
                   if (lWrist == 2) { lWrist = 0 } else if (lWrist > -1 && !(rWrist >= 1 && lWrist <= 0)) { lWrist-- } else { return [j, speed, lWrist-1, rWrist, Math.max(lThumb[0], lIndex[0], lMiddle[0], lRing[0]), Math.max(rThumb[0], rIndex[0], rMiddle[0], rRing[0])] }
-                  speed += wristMult;
+                  speed += wristMult*off;
                   break;
               case "L'":
                   if (lWrist < 2 && !(rWrist <= -1 && lWrist >= 0)) { lWrist++ } else { return [j, speed, lWrist+1, rWrist, Math.max(lThumb[0], lIndex[0], lMiddle[0], lRing[0]), Math.max(rThumb[0], rIndex[0], rMiddle[0], rRing[0])] }
-                  speed += wristMult;
+                  speed += wristMult*off;
                   break;
               case "L2":
                   if (lWrist >= 1 && rWrist < 1) { lWrist = -1 } else if (rWrist > -1) { lWrist += 2 } else { return [j, speed, (lWrist>0)?lWrist-2:lWrist+2, rWrist, Math.max(lThumb[0], lIndex[0], lMiddle[0], lRing[0]), Math.max(rThumb[0], rIndex[0], rMiddle[0], rRing[0])] }
-                  speed += double*wristMult;
+                  speed += double*wristMult*off;
                   break;
               case "B":
                   if (rWrist == 1) {
@@ -638,12 +677,10 @@ export function executionCost(alg: string | readonly Move[], options: ExecutionC
               case "M'":
                   if (lWrist == 0) {
                       speed += overwork(lThumb, "home");
-                      speed += overwork(lIndex, "m");
                       speed += overwork(lMiddle, "m");
                       speed += overwork(lRing, "m");
                       if (prevMove[0] == "B") {speed += 1.8} else {speed += 1}
                       lThumb = [speed, "home"];
-                      lIndex = [speed, "m"];
                       lMiddle = [speed, "mflick"];
                       lRing = [speed, "m"]
                   } else {
@@ -653,12 +690,10 @@ export function executionCost(alg: string | readonly Move[], options: ExecutionC
               case "M":
                   if (lWrist == 0 && prevMove[0] != "B") {
                       speed += overwork(lThumb, "home");
-                      speed += overwork(lIndex, "m");
                       speed += overwork(lMiddle, "mflick", 1.25*overWorkMult);
                       speed += overwork(lRing, "m");
                       speed += pushMult;
                       lThumb = [speed, "home"];
-                      lIndex = [speed, "m"];
                       lMiddle = [speed, "m"];
                       lRing = [speed, "m"]
                   } else {
@@ -668,12 +703,10 @@ export function executionCost(alg: string | readonly Move[], options: ExecutionC
               case "M2":
                   if (lWrist == 0) {
                       speed += overwork(lThumb, "home");
-                      speed += overwork(lIndex, "m");
                       speed += overwork(lMiddle, "m");
                       speed += overwork(lRing, "m");
                       if (prevMove[0] == "B") {speed += moveblock+double} else {speed += double}
                       lThumb = [speed, "home"];
-                      lIndex = [speed, "m"];
                       lMiddle = [speed, "mflick"];
                       lRing = [speed, "m"]
                   } else {
@@ -723,6 +756,7 @@ export function executionCost(alg: string | readonly Move[], options: ExecutionC
               prevSpeed = null;
               firstMoveSpeed = null;
           }
+          if (grip == 0 && "RrLl".includes(move[0]!)) grip = move[0] == "R" || move[0] == "l" ? 1 : -1;
           if ((move[0] == "R" || move[0] == "l") && grip == -1) {
               grip = 1;
               speed += 0.65;
@@ -730,6 +764,8 @@ export function executionCost(alg: string | readonly Move[], options: ExecutionC
               grip = -1;
               speed += 0.65;
           }
+          if (move[0] == "u" || move[0] == "d") speed += w.wide;
+          if (normalMove[0] == "B") speed += w.back;
           if ((move[0] == "d") && udgrip == -1) {
               udgrip = 1;
               speed += 2.25;
@@ -784,6 +820,9 @@ export function executionCost(alg: string | readonly Move[], options: ExecutionC
   }
 
   // ── The cheapest way through: from each starting grip, and after each stop from each regrip ──
+  const turned = [...splitSeq];
+  const kinds = new Set(turned.map((t) => t[0]!).filter((f) => !"xyz".includes(f)));
+  const whole = (cost: number): number => Math.max(0, (cost - w.trigger * triggers(turned)) * (kinds.size === 2 ? w.twoGen : 1));
   let tests: (Run | null)[] = [test(splitSeq, 0, 0, 0), test(splitSeq, 0, -1, 1 + addRegrip), test(splitSeq, 0, 1, 1 + addRegrip), test(splitSeq, -1, 0, 1 + addRegrip), test(splitSeq, 1, 0, 1 + addRegrip)];
   // (Every round but a stuck one gets further into the algorithm; a stuck one — no grip turns the next move — ends it.)
   for (let round = 0; round <= moves.length * 2 + 2; round++) {
@@ -795,7 +834,7 @@ export function executionCost(alg: string | readonly Move[], options: ExecutionC
       else if (compTest[0] > bestTest[0] && bestTest[0] != -1) bestTest = compTest;
       else if (compTest[0] == bestTest[0] && compTest[1] < bestTest[1] && bestTest[0] != -1) bestTest = compTest;
     }
-    if (bestTest[0] == -1) return Math.round(bestTest[1] * 10) / 10;
+    if (bestTest[0] == -1) return Math.round(whole(bestTest[1]) * 10) / 10;
     tests = [];
 
     const prevMoveType = bestTest[0] >= 1 ? splitSeq[bestTest[0] - 1]![0]! : " ";

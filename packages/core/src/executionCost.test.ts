@@ -68,7 +68,7 @@ describe("executionCost", () => {
     expect(executionCost("R U R' U'")).toBe(3.4);
     expect(executionCost("R U R' U' R' F R2 U' R' U' R U R' F'")).toBe(14.4);
     expect(executionCost("F R U R' U' F'")).toBe(7.4);
-    expect(executionCost("r U R' U' r' F R F'")).toBe(11.2);
+    expect(executionCost("r U R' U' r' F R F'")).toBe(11);
     expect(executionCost("M2 U M2 U2 M2 U M2")).toBe(14.6);
     expect(executionCost("x R' U R' D2 R U' R' D2 R2")).toBe(12.6);
   });
@@ -83,9 +83,34 @@ describe("executionCost", () => {
     for (const [, alg] of TIMED) {
       expect(executionCost(alg, { hand: "left" })).toBe(executionCost(formatAlg(mirrorLR(parseAlg(alg)))));
     }
-    expect(executionCost("F R U R' U' F'", { hand: "left" })).toBe(8.8);
-    expect(executionCost("R U R' U'", { hand: "left" })).toBe(3.6);
+    expect(executionCost("F R U R' U' F'", { hand: "left" })).toBe(7.7);
+    expect(executionCost("R U R' U'", { hand: "left" })).toBe(3.5);
     expect(executionCost("L' U' L U", { hand: "left" })).toBe(executionCost("R U R' U'"));
+  });
+
+  test("where it parts from Trangium's: M, the first grip, the other hand, S and E", () => {
+    // An M leaves the index finger free: the U after it is a flick, not a regrip.
+    expect(executionCost("r U R' U' M U R U' R'")).toBe(9.9);
+    // The algorithm most use for a case isn't dearer than a rare one with S turns (it was, by half).
+    expect(executionCost("r U R' U' M U R U' R'")!).toBeLessThan(executionCost("R' F R S R' F' R S'")!);
+    // The grip an algorithm starts in is free, whichever of R, r, L and l comes first.
+    expect(executionCost("r U r'")).toBe(executionCost("R U R'"));
+    // The other hand's wrist is the dearer one, by `offHand`.
+    expect(executionCost("L' U' L U")!).toBeGreaterThan(executionCost("R U R' U'")!);
+    expect(executionCost("L' U' L U", { weights: { offHand: 1 } })).toBe(executionCost("R U R' U'"));
+  });
+
+  test("what cubers find easy or awkward: triggers, two kinds of turn, wide u, B", () => {
+    const plain = { trigger: 0, twoGen: 1, wide: 0, back: 0 };
+    // (Both off unless asked for: they follow what's popular, and cost agreement with the timed algorithms.)
+    expect(EXECUTION_WEIGHTS).toMatchObject({ trigger: 0, twoGen: 1 });
+    // A trigger inside an algorithm comes off; an algorithm of R and U alone is cheaper all through.
+    expect(executionCost("F R U R' U' F'", { weights: { ...plain, trigger: 0.5 } })).toBe(executionCost("F R U R' U' F'", { weights: plain })! - 0.5);
+    expect(executionCost("R U R' U R U2 R'", { weights: { ...plain, twoGen: 0.9 } })!).toBeLessThan(executionCost("R U R' U R U2 R'", { weights: plain })!);
+    expect(executionCost("F R U R' U' F'", { weights: { ...plain, twoGen: 0.5 } })).toBe(executionCost("F R U R' U' F'", { weights: plain }));
+    // A wide u is dearer than a U, and a B than what its fingering alone makes of it.
+    expect(executionCost("R u R'")!).toBeGreaterThan(executionCost("R U R'")!);
+    expect(executionCost("R B R'", { weights: { ...plain, back: 1 } })).toBe(executionCost("R B R'", { weights: plain })! + 1);
   });
 
   test("an AUF is left out unless asked for", () => {

@@ -232,6 +232,12 @@ pocketSolvedBy(steps[1].state, "R U R' U R U2 R'");   // this algorithm solves i
 pocketOrientedBy(steps[1].state, "R U R' U R U2 R'", colours); // …makes the top one colour over the first side
 ```
 
+`pocketSolveWith(state, alg, down?)` and `pocketOrientWith(…)` say how the
+algorithm is done there — the turn of the whole cube first, the turn of the
+top, the algorithm, what is left after — or null: for a line a solver could
+go. `pocketKey` and `pocketSolvedPositions(alg)` make an index of a set's
+cases, to look a position up in.
+
 A last turn of the top is no step: with only that left after the first
 side, the rest was one go. `colours` are the colours of the sides that were
 whole when the first side was made (now and then two are; the solve is

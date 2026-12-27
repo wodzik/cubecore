@@ -117,6 +117,61 @@ export function pocketSolvedBy(state: State, alg: string | readonly Move[]): boo
   });
 }
 
+/** How an algorithm is done on a position: the cube turned to `hold`, a turn of the top, the algorithm, and what is left after it. */
+export interface PocketAlgUse {
+  /** Turns of the whole cube first (none: as it is held). */
+  hold: Move[];
+  /** The turn of the top before the algorithm (none, or one). */
+  top: Move[];
+  alg: Move[];
+  /** After it: the cube turned back as it was held where the algorithm turns it, and the last turn of the top (none, or one; an orientation has none). */
+  last: Move[];
+}
+
+const turnsOf = (use: Pick<PocketAlgUse, "top" | "last">): number => use.top.length + use.last.filter((m) => !isRotation(m)).length;
+
+/**
+ * How this algorithm solves the position (as `pocketSolvedBy` has it), with
+ * the fewest turns of the top around it and, of those, the least turning of
+ * the whole cube — or null: it doesn't. `down`: only held with a side of one
+ * of these colours down.
+ */
+export function pocketSolveWith(state: State, alg: string | readonly Move[], down?: readonly string[]): PocketAlgUse | null {
+  const { moves, level } = levelled(alg);
+  let best: PocketAlgUse | null = null;
+  for (const hold of HOLDS) {
+    const held = applyMoves(state, hold);
+    if (down && !down.includes(sides(held)[D] ?? "")) continue;
+    for (const top of TOPS) {
+      const after = applyMoves(applyMoves(applyMoves(held, top), moves), level);
+      for (const last of TOPS) {
+        if (!isPocketSolved(applyMoves(after, last))) continue;
+        const use = { hold: [...hold], top: [...top], alg: [...moves], last: [...level, ...last] };
+        if (!best || turnsOf(use) < turnsOf(best) || (turnsOf(use) === turnsOf(best) && use.hold.length < best.hold.length)) best = use;
+      }
+    }
+  }
+  return best;
+}
+
+/** How this algorithm makes the top one colour (as `pocketOrientedBy` has it), likewise — or null. */
+export function pocketOrientWith(state: State, alg: string | readonly Move[], down?: readonly string[]): PocketAlgUse | null {
+  const { moves, level } = levelled(alg);
+  let best: PocketAlgUse | null = null;
+  for (const hold of HOLDS) {
+    const held = applyMoves(state, hold);
+    const under = sides(held)[D];
+    if (under === null || under === undefined || (down && !down.includes(under))) continue;
+    for (const top of TOPS) {
+      const after = sides(applyMoves(applyMoves(applyMoves(held, top), moves), level));
+      if (after[0] === null || after[D] !== under) continue;
+      const use = { hold: [...hold], top: [...top], alg: [...moves], last: [...level] };
+      if (!best || turnsOf(use) < turnsOf(best) || (turnsOf(use) === turnsOf(best) && use.hold.length < best.hold.length)) best = use;
+    }
+  }
+  return best;
+}
+
 /** A position's name, the same however the cube is turned: for looking a case up by its position. */
 export const pocketKey = (state: State): string => pocketFacelets(pocketNormal(state));
 

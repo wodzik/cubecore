@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { applyMoves, formatAlg, invert, isPocketSolved, parseAlg, solvedState, pocketFacelets } from "@cubecore/core";
 import { pocketScramble } from "./pocket";
 import { pocketGoalDone, pocketGoalSolutions } from "./pocketGoals";
-import { pocketKey, pocketOriented, pocketOrientedBy, pocketSolvedBy, pocketSolvedPositions, pocketSteps } from "./pocketSteps";
+import { pocketKey, pocketOrientWith, pocketOriented, pocketOrientedBy, pocketSolvedBy, pocketSolveWith, pocketSolvedPositions, pocketSteps } from "./pocketSteps";
 import { seededRandom } from "./protocol";
 
 const SUNE = "R U R' U R U2 R'";
@@ -124,6 +124,34 @@ describe("a case by the algorithm that does it", () => {
     expect(pocketOrientedBy(before("R U R' U' R' F R F'"), "F R2 U' R2")).toBe(false);
     // Holds turned about the top too.
     expect(pocketSolvedBy(applyMoves(before(SUNE), "y"), SUNE)).toBe(true);
+  });
+
+  test("how an algorithm is done: the hold, the turn of the top, and what is left", () => {
+    const all = (u: { hold: unknown[]; top: unknown[]; alg: unknown[]; last: unknown[] }) => [...u.hold, ...u.top, ...u.alg, ...u.last] as ReturnType<typeof parseAlg>;
+    for (const hold of ["", "x", "z y2"]) for (const top of ["", "U", "U2"]) for (const last of ["", "U'"]) {
+      const state = applyMoves(before(`${top} ${SUNE} ${last}`), hold);
+      const use = pocketSolveWith(state, SUNE)!;
+      expect(isPocketSolved(applyMoves(state, all(use)))).toBe(true);
+      // No more turns of the top than it was made with.
+      expect(use.top.length + use.last.length).toBeLessThanOrEqual((top ? 1 : 0) + (last ? 1 : 0));
+    }
+    expect(pocketSolveWith(before(SUNE), SUNE)).toEqual({ hold: [], top: [], alg: parseAlg(SUNE), last: [] });
+    expect(pocketSolveWith(before(ANTISUNE), SUNE)).toBeNull();
+    // Held with the side asked for down, or not at all.
+    expect(pocketSolveWith(before(SUNE), SUNE, ["D"])).not.toBeNull();
+    expect(pocketSolveWith(before(SUNE), SUNE, ["U"])).toBeNull();
+    // An algorithm that turns the cube: it is turned back before the last turn of the top.
+    const tilted = "y R B R' U' R' U R F' z";
+    const state = before(`${tilted} z' U`);
+    expect(isPocketSolved(applyMoves(state, all(pocketSolveWith(state, tilted)!)))).toBe(true);
+    // An orientation.
+    const mixed = applyMoves(before(`U2 ${SUNE} U ${SWAP}`), "x'");
+    const use = pocketOrientWith(mixed, SUNE)!;
+    expect(use.last).toEqual([]);
+    expect(pocketOriented(applyMoves(mixed, all(use)))).toBe(true);
+    expect(pocketOrientWith(mixed, ANTISUNE)).toBeNull();
+    expect(pocketOrientWith(before(`${SUNE} U ${SWAP}`), SUNE, ["D"])).toEqual({ hold: [], top: [], alg: parseAlg(SUNE), last: [] });
+    expect(pocketOrientWith(before(`${SUNE} U ${SWAP}`), SUNE, ["R"])).toBeNull();
   });
 
   test("the positions an algorithm solves, for an index: the same answer as trying it", () => {

@@ -82,7 +82,8 @@ export function pocketSteps(start: State, moves: readonly Move[]): PocketSteps {
     // Which of two sides whole at once was the first is told now: the one the top came one colour over.
     const at = sides(states[oriented]!);
     const under = colours.filter((c) => at.some((side, a) => side === c && at[(a + 3) % 6] !== null));
-    return { side, colours: under, steps, solved: solvedAt >= 0 };
+    // (Not where the top was one colour with the side made: nothing was done over either.)
+    return { side, colours: oriented > made ? under : colours, steps, solved: solvedAt >= 0 };
   }
   return { side, colours, steps, solved: solvedAt >= 0 };
 }

@@ -60,6 +60,10 @@ describe("pocketSteps", () => {
     const at = pocketFacelets(applyMoves(start, "F' U F R2"));
     expect([0, 1, 2, 3, 4, 5].filter((f) => new Set(at.slice(f * 4, f * 4 + 4)).size === 1).length).toBe(2);
     expect(got.colours).toEqual(["D"]);
+    // The top one colour over another side as the layer is made: the layer's colour is kept.
+    const three = solve("F' U F R2", "U R U R' U' R' F R F'", "y R U R' F' R U R' U' R' F R2 U' R' U2").got;
+    expect(three.steps.map((s) => s.id)).toEqual(["side", "permute"]);
+    expect(three.colours).toContain("D");
   });
 
   test("the top one colour already when the side is made: no step to orient", () => {

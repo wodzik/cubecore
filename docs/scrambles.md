@@ -234,8 +234,9 @@ pocketOrientedBy(steps[1].state, "R U R' U R U2 R'", colours); // …makes the t
 
 A last turn of the top is no step: with only that left after the first
 side, the rest was one go. `colours` are the colours of the sides that were
-whole when the first side was made (now and then two are, and the solve is
-read by whichever the top comes one colour over first). An algorithm that
+whole when the first side was made (now and then two are; the solve is
+read by whichever the top comes one colour over first, and `colours` is then
+that one's). An algorithm that
 turns the whole cube is taken as it is held at its start.
 
 A case of a set is the positions its algorithm does: `pocketSolvedBy` for CLL,

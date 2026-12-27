@@ -12,7 +12,7 @@
  * was making is taken for it.
  */
 
-import { type Move, type State, applyMove, applyMoves, invert, isPocketSolved, parseAlg, pocketFacelets } from "@cubecore/core";
+import { type Move, type State, applyMove, applyMoves, invert, isPocketSolved, parseAlg, pocketFacelets, pocketNormal, solvedState } from "@cubecore/core";
 import { pocketGoalDone } from "./pocketGoals";
 
 export type PocketStepId = "side" | "orient" | "permute" | "last";
@@ -110,6 +110,38 @@ export function pocketSolvedBy(state: State, alg: string | readonly Move[]): boo
       return TOPS.some((last) => isPocketSolved(applyMoves(after, last)));
     });
   });
+}
+
+/** A position's name, the same however the cube is turned: for looking a case up by its position. */
+export const pocketKey = (state: State): string => pocketFacelets(pocketNormal(state));
+
+/**
+ * The positions this algorithm solves (as `pocketSolvedBy` has it: on a cube
+ * of any colours up, a turn of the top before it and after), by `pocketKey`,
+ * each with the colour of the side that is down as the algorithm is done
+ * (null: that side is not one colour). For an index of a set's cases: a
+ * position is then looked up, with no trying of every algorithm — and where
+ * two cases are one position held two ways, the side that is down says which.
+ */
+export function pocketSolvedPositions(alg: string | readonly Move[]): { key: string; down: string | null }[] {
+  const { moves, level } = levelled(alg);
+  const back = TOPS.map((last) => invert([...moves, ...level, ...last]));
+  const seen = new Set<string>();
+  const out: { key: string; down: string | null }[] = [];
+  for (const hold of HOLDS) {
+    const solved = applyMoves(solvedState(), hold);
+    for (const undo of back) {
+      const held = applyMoves(solved, undo);
+      const down = sides(held)[D] ?? null; // (a turn of the top before the algorithm leaves it where it is)
+      for (const top of TOPS) {
+        const key = pocketKey(applyMoves(held, invert(top)));
+        if (seen.has(`${key}${down}`)) continue;
+        seen.add(`${key}${down}`);
+        out.push({ key, down });
+      }
+    }
+  }
+  return out;
 }
 
 /**

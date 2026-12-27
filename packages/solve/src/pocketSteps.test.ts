@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { applyMoves, formatAlg, invert, isPocketSolved, parseAlg, solvedState } from "@cubecore/core";
 import { pocketScramble } from "./pocket";
 import { pocketGoalDone, pocketGoalSolutions } from "./pocketGoals";
-import { pocketOriented, pocketOrientedBy, pocketSolvedBy, pocketSteps } from "./pocketSteps";
+import { pocketKey, pocketOriented, pocketOrientedBy, pocketSolvedBy, pocketSolvedPositions, pocketSteps } from "./pocketSteps";
 import { seededRandom } from "./protocol";
 
 const SUNE = "R U R' U R U2 R'";
@@ -105,6 +105,28 @@ describe("a case by the algorithm that does it", () => {
     expect(pocketSolvedBy(before(`${SUNE} R`), SUNE)).toBe(false);
     // Holds turned about the top too.
     expect(pocketSolvedBy(applyMoves(before(SUNE), "y"), SUNE)).toBe(true);
+  });
+
+  test("the positions an algorithm solves, for an index: the same answer as trying it", () => {
+    const index = (alg: string) => new Map(pocketSolvedPositions(alg).map((p) => [p.key, p.down]));
+    const sune = index(SUNE);
+    expect(sune.has(pocketKey(before(SUNE)))).toBe(true);
+    expect(sune.has(pocketKey(applyMoves(before(`U ${SUNE} U2`), "x y")))).toBe(true);
+    expect(sune.has(pocketKey(before(ANTISUNE)))).toBe(false);
+    // On a cube of other colours up too, and the side that is down is told.
+    const turned = applyMoves(applyMoves(solvedState(), "z"), invert(parseAlg(SUNE)));
+    expect(sune.has(pocketKey(turned))).toBe(true);
+    expect(pocketSolvedPositions(SUNE).find((p) => p.key === pocketKey(before(SUNE)))!.down).toBe("D");
+    // Random positions: in the index exactly when the algorithm solves them.
+    let state = solvedState();
+    let hits = 0;
+    for (let i = 0; i < 400; i++) {
+      state = i % 40 === 0 ? applyMoves(before(`${["", "U", "U2", "U'"][(i / 40) % 4]} ${SUNE}`), ["", "x", "z y", "x2"][(i / 40) % 4]!) : applyMoves(state, ["R", "U", "F", "U2", "R'"][(i * 7) % 5]!);
+      const by = pocketSolvedBy(state, SUNE);
+      if (by) hits++;
+      expect(sune.has(pocketKey(state))).toBe(by);
+    }
+    expect(hits).toBeGreaterThanOrEqual(10);
   });
 
   test("an algorithm that turns the whole cube is the same algorithm: the last turn is of the top as it was held", () => {

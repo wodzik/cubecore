@@ -17,7 +17,15 @@
  *   "algorithms"  each pair its F2L case's algorithm (pre-AUF + alg), over all
  *                 orders; a pair not in one of the 41 cases (a piece stuck in
  *                 another slot) falls back to the fewest-moves insertion.
- * The last layer always goes by OLL + PLL algorithms (+ AUF).
+ *   "multislot"   the pairs two at a time, each two the fewest moves together.
+ * The last layer always goes by OLL + PLL algorithms (+ AUF) — the shortest of
+ * those given for a case (`lastLayerAlgs`), where some are.
+ *
+ * `search` widens what is compared, the solve as a whole the shortest: every
+ * shortest cross (1), crosses a move longer too (2), and with each several
+ * ways through the pairs — one F2L as short as another leaves another last
+ * layer. Off (0), the first shortest cross and the shortest F2L are taken,
+ * whatever last layer they lead to.
  */
 
 import {
@@ -55,7 +63,16 @@ export interface AnalyzeOptions {
   /** Begin with the cross, or cross + 1 / 2 / 3 pairs solved optimally together ("Cross+1…3"). Default "cross". */
   start?: AnalysisStart;
   /** How the pairs are solved. Default "optimal". */
-  f2l?: "optimal" | "algorithms";
+  f2l?: "optimal" | "algorithms" | "multislot";
+  /**
+   * How far to look for a shorter solve as a whole (the last layer counted in).
+   * 0 (default): the first shortest cross, then the shortest F2L. 1: every
+   * shortest cross, several ways through the pairs and into the last one.
+   * 2: crosses a move longer too, and more of each — many times slower.
+   */
+  search?: 0 | 1 | 2;
+  /** More algorithms of last-layer cases, by case id ("OLL 27", "T"): the shortest that does the case is taken. */
+  lastLayerAlgs?: Readonly<Record<string, readonly string[]>>;
   /** Case ids the solver knows ("F2L 7", "OLL 27", "T"…) — steps are marked `known`. */
   known?: Iterable<string>;
 }
@@ -73,6 +90,8 @@ export type AnalysisStep =
       how: "algorithm" | "optimal";
       known?: boolean;
     }
+  /** Two pairs put in together (multislotting), in the fewest moves. */
+  | { step: "pairs"; slots: F2LSlot[]; moves: Move[]; how: "optimal" }
   | { step: "oll"; moves: Move[]; case: string; alg?: string; known?: boolean }
   | { step: "pll"; moves: Move[]; case: string; alg?: string; known?: boolean }
   | { step: "auf"; moves: Move[] }
@@ -91,6 +110,8 @@ export interface CrossAnalysis {
   length: number;
   /** Order the pairs go in (after any solved with the cross). */
   pairOrder: F2LSlot[];
+  /** What was looked at to choose this one: crosses, and ways through the F2L (each with its last layer). */
+  covered?: { crosses: number; f2l: number };
 }
 
 export interface Analysis {
@@ -155,20 +176,55 @@ function pairStep(state: State, done: F2LSlot[], slot: F2LSlot, mode: "optimal" 
   return { step: "pair", slot, moves: sol, ...(r ? { case: r === "solved" ? "solved" : r.id } : {}), how: "optimal" };
 }
 
-export function lastLayer(state: State, known: Set<string> | null): { steps: AnalysisStep[]; state: State } {
-  const steps: AnalysisStep[] = [];
+const TOP_TURNS = ["", "U", "U2", "U'"] as const;
+type Written = { alg: string; moves: Move[] };
+/** The other ways to do a last-layer case: each of `algs` after the turn of the top it needs, where it does what `done` asks. */
+function otherWays(state: State, algs: readonly string[] | undefined, done: (s: State) => boolean): Written[] {
+  const ways: Written[] = [];
+  for (const alg of algs ?? [])
+    for (const auf of TOP_TURNS) {
+      let moves: Move[];
+      try {
+        moves = simplify(toFaceTurns(`${auf} ${alg}`).moves);
+      } catch {
+        break; // not an algorithm
+      }
+      if (!done(applyMoves(state, moves))) continue;
+      ways.push({ alg: `${auf} ${alg}`.trim(), moves });
+      break;
+    }
+  return ways;
+}
+
+/** The last layer by OLL then PLL; `algs`: more algorithms of the cases (by id) — the shortest way through both is taken. */
+export function lastLayer(state: State, known: Set<string> | null, algs?: Readonly<Record<string, readonly string[]>>): { steps: AnalysisStep[]; state: State } {
+  const oll = recognizeOll(state);
+  if (!oll) return permuted([{ step: "oll", moves: [], case: "OLL skip" }], state, known, algs);
+  const first: Written = { alg: `${oll.preAuf} ${oll.alg}`.trim(), moves: simplify(toFaceTurns(`${oll.preAuf} ${oll.alg}`).moves) };
+  const oriented = (s: State) => checks.f2lSolved(s) && checks.topOriented(s);
+  let best: { steps: AnalysisStep[]; state: State; length: number } | null = null;
+  // (Another algorithm of the case leaves another permutation: each with the PLL it leads to.)
+  // (Of two as short the first: the case's own algorithm before the others.)
+  for (const way of [first, ...otherWays(state, algs?.[oll.id], oriented)]) {
+    const step: AnalysisStep = { step: "oll", moves: way.moves, case: oll.id, alg: way.alg, ...(known ? { known: known.has(oll.id) } : {}) };
+    const rest = permuted([step], applyMoves(state, way.moves), known, algs);
+    const length = rest.steps.reduce((n, st) => n + moveCount(st.moves), 0);
+    if (!best || length < best.length) best = { ...rest, length };
+  }
+  return { steps: best!.steps, state: best!.state };
+}
+
+/** The PLL (and the last turn of the top) after `steps`. */
+function permuted(steps: AnalysisStep[], state: State, known: Set<string> | null, algs?: Readonly<Record<string, readonly string[]>>): { steps: AnalysisStep[]; state: State } {
   let s = state;
-  const oll = recognizeOll(s);
-  if (oll) {
-    const moves = simplify(toFaceTurns(`${oll.preAuf} ${oll.alg}`).moves);
-    steps.push({ step: "oll", moves, case: oll.id, alg: `${oll.preAuf} ${oll.alg}`.trim(), ...(known ? { known: known.has(oll.id) } : {}) });
-    s = applyMoves(s, moves);
-  } else steps.push({ step: "oll", moves: [], case: "OLL skip" });
   const pll = recognizePll(s);
   if (pll) {
-    const moves = simplify(toFaceTurns(`${pll.preAuf} ${pll.alg}`).moves);
-    steps.push({ step: "pll", moves, case: pll.id, alg: `${pll.preAuf} ${pll.alg}`.trim(), ...(known ? { known: known.has(pll.id) } : {}) });
-    s = applyMoves(s, moves);
+    const first: Written = { alg: `${pll.preAuf} ${pll.alg}`.trim(), moves: simplify(toFaceTurns(`${pll.preAuf} ${pll.alg}`).moves) };
+    // With the last turn of the top each leaves: that one is a turn of the solve too.
+    const turns = (w: Written) => moveCount(w.moves) + (isSolved(applyMoves(s, w.moves)) ? 0 : 1);
+    const way = otherWays(s, algs?.[pll.id], checks.solvedUpToAuf).reduce((a, b) => (turns(b) < turns(a) ? b : a), first);
+    steps.push({ step: "pll", moves: way.moves, case: pll.id, alg: way.alg, ...(known ? { known: known.has(pll.id) } : {}) });
+    s = applyMoves(s, way.moves);
   } else steps.push({ step: "pll", moves: [], case: "PLL skip" });
   const auf = ["", "U", "U2", "U'"].find((a) => isSolved(a ? applyMoves(s, a) : s)) ?? "";
   if (auf) {
@@ -178,38 +234,112 @@ export function lastLayer(state: State, known: Set<string> | null): { steps: Ana
   return { steps, state: s };
 }
 
+/** How much is looked at, by `search`: crosses kept (and how much longer than the shortest), ways through the pairs kept for the last layer, ways the last pair goes in. */
+const WIDTH = [
+  { crosses: 1, longer: 0, plans: 1, lastPair: 1 },
+  { crosses: 4, longer: 0, plans: 6, lastPair: 4 },
+  { crosses: 40, longer: 1, plans: 16, lastPair: 8 },
+] as const;
+type Width = (typeof WIDTH)[number];
+
+const TURNS: Move[] = (["R", "U", "F", "L", "D", "B"] as const).flatMap((family) => ([1, 2, -1] as const).map((amount) => ({ family, amount }) as Move));
+const keyOf = (s: State) => s.join(",");
+
+/** The crosses (with `first` pairs) to go on from, shortest first: the first shortest alone, or all of them — and those a move longer. */
+function crossCandidates(s: State, first: number, w: Width): { moves: Move[]; slots: F2LSlot[] }[] {
+  let found: { moves: Move[]; slots: F2LSlot[] }[] = [];
+  for (const slots of combos(SLOTS, first)) for (const moves of stageSolver(f2lStage(slots)).solve(s, { maxDepth: 16, ...(w.crosses > 1 ? { all: true, limit: w.crosses } : {}) })) found.push({ moves, slots });
+  if (!found.length) return [];
+  const shortest = Math.min(...found.map((c) => c.moves.length));
+  found = found.filter((c) => c.moves.length === shortest);
+  // A move longer: a turn, then a shortest way from there that is as long as the shortest from here.
+  if (w.longer && first === 0 && shortest > 0) {
+    const solver = stageSolver(f2lStage([]));
+    for (const turn of TURNS)
+      for (const rest of solver.solve(applyMoves(s, [turn]), { maxDepth: shortest, all: true, limit: 4 }))
+        if (rest.length === shortest && rest[0]!.family !== turn.family) found.push({ moves: [turn, ...rest], slots: [] });
+  }
+  const seen = new Set<string>();
+  return found.filter((c) => {
+    const key = keyOf(applyMoves(s, c.moves));
+    return !seen.has(key) && !!seen.add(key);
+  }).slice(0, w.crosses);
+}
+
+/** Every way through the remaining pairs, one at a time: each order — and each shortest way the last pair goes in, where more than one is asked for. */
+function pairPlans(state: State, done: F2LSlot[], mode: "optimal" | "algorithms", known: Set<string> | null, lastPair: number): F2LPlan[] {
+  const left = SLOTS.filter((s) => !done.includes(s));
+  if (!left.length) return [{ steps: [], length: 0, order: [], state }];
+  const plans: F2LPlan[] = [];
+  for (const slot of left) {
+    const first = pairStep(state, done, slot, mode, known);
+    if (!first) continue;
+    const steps: AnalysisStep[] = [first];
+    // (The last pair: the ways as short lead to other last layers.)
+    if (left.length === 1 && lastPair > 1 && first.step === "pair" && first.how === "optimal" && first.moves.length)
+      for (const moves of stageSolver(f2lStage([...done, slot])).solve(state, { maxDepth: 16, all: true, limit: lastPair }).slice(1)) steps.push({ ...first, moves });
+    for (const step of steps) {
+      const after = applyMoves(state, step.moves);
+      for (const rest of pairPlans(after, [...done, slot], mode, known, lastPair)) plans.push({ steps: [step, ...rest.steps], length: step.moves.length + rest.length, order: [slot, ...rest.order], state: rest.state });
+    }
+  }
+  return plans;
+}
+
+/** Every way through the remaining pairs two at a time (multislotting), each two in the fewest moves; an odd one by itself, before or after. */
+function multislotPlans(state: State, done: F2LSlot[], known: Set<string> | null): F2LPlan[] {
+  const left = SLOTS.filter((s) => !done.includes(s));
+  if (!left.length) return [{ steps: [], length: 0, order: [], state }];
+  const plans: F2LPlan[] = [];
+  const go = (step: AnalysisStep, slots: F2LSlot[]) => {
+    const after = applyMoves(state, step.moves);
+    for (const rest of multislotPlans(after, [...done, ...slots], known)) plans.push({ steps: [step, ...rest.steps], length: step.moves.length + rest.length, order: [...slots, ...rest.order], state: rest.state });
+  };
+  for (const slots of combos(left, 2)) {
+    const moves = stageSolver(f2lStage([...done, ...slots])).solve(state, { maxDepth: 18 })[0];
+    if (moves) go({ step: "pairs", slots, moves, how: "optimal" }, slots);
+  }
+  if (left.length % 2)
+    for (const slot of left) {
+      const step = pairStep(state, done, slot, "optimal", known);
+      if (step) go(step, [slot]);
+    }
+  return plans;
+}
+
+/** The shortest of the plans, one for each state they end in (the last layer is what tells them apart). */
+function shortestPlans(plans: F2LPlan[], keep: number): F2LPlan[] {
+  const byEnd = new Map<string, F2LPlan>();
+  // (Stable: of two as short the first found — as `planPairs` chooses.)
+  for (const p of [...plans].sort((a, b) => a.length - b.length)) if (!byEnd.has(keyOf(p.state))) byEnd.set(keyOf(p.state), p);
+  return [...byEnd.values()].slice(0, keep);
+}
+
 /** One cross colour: the whole way through, as held with the cross on the bottom. */
 export function analyzeCross(scrambled: State, face: Face, options: AnalyzeOptions = {}): CrossAnalysis {
   const frame = FRAMES.find((f) => f.face.D === face)!;
   const known = options.known ? new Set(options.known) : null;
   const mode = options.f2l ?? "optimal";
+  const w = WIDTH[options.search ?? 0];
   // As held: sticker names renamed so the cross face is D (colour logic is unaffected).
-  let s = reframe(scrambled, frame);
-  const steps: AnalysisStep[] = [];
+  const start = reframe(scrambled, frame);
   const first = { cross: 0, xcross: 1, xxcross: 2, xxxcross: 3 }[options.start ?? "cross"];
-  let done: F2LSlot[] = [];
-  // Cross (+ pairs): the best choice of slots for Cross+N.
-  let crossBest: { moves: Move[]; slots: F2LSlot[] } | null = null;
-  for (const slots of combos(SLOTS, first)) {
-    const sol = stageSolver(f2lStage(slots)).solve(s, { maxDepth: 16 })[0];
-    if (sol && (!crossBest || sol.length < crossBest.moves.length)) crossBest = { moves: sol, slots };
+  let best: { steps: AnalysisStep[]; length: number; order: F2LSlot[] } | null = null;
+  const covered = { crosses: 0, f2l: 0 };
+  // Cross (+ pairs): the best choice of slots for Cross+N — then the pairs and the last layer, the solve as a whole the shortest.
+  for (const cross of crossCandidates(start, first, w)) {
+    covered.crosses++;
+    const s = applyMoves(start, cross.moves);
+    const plans = mode === "multislot" ? multislotPlans(s, cross.slots, known) : w.plans > 1 ? pairPlans(s, cross.slots, mode, known, w.lastPair) : [planPairs(s, cross.slots, mode, known)];
+    for (const pairs of shortestPlans(plans, w.plans)) {
+      covered.f2l++;
+      const steps: AnalysisStep[] = [{ step: "cross", moves: cross.moves, ...(first ? { slots: cross.slots } : {}) }, ...pairs.steps, ...lastLayer(pairs.state, known, options.lastLayerAlgs).steps];
+      const length = steps.reduce((n, st) => n + moveCount(st.moves), 0);
+      if (!best || length < best.length) best = { steps, length, order: pairs.order };
+    }
   }
-  steps.push({ step: "cross", moves: crossBest!.moves, ...(first ? { slots: crossBest!.slots } : {}) });
-  s = applyMoves(s, crossBest!.moves);
-  done = crossBest!.slots;
-  const pairs = planPairs(s, done, mode, known);
-  steps.push(...pairs.steps);
-  s = pairs.state;
-  const ll = lastLayer(s, known);
-  steps.push(...ll.steps);
-  return {
-    face,
-    rotation: rotationFor(frame),
-    frame,
-    steps,
-    length: steps.reduce((n, st) => n + moveCount(st.moves), 0),
-    pairOrder: pairs.order,
-  };
+  if (!best) throw new Error("No cross found");
+  return { face, rotation: rotationFor(frame), frame, steps: best.steps, length: best.length, pairOrder: best.order, covered };
 }
 
 /** Analyse a scramble (moves from solved, or a state) for each cross colour. */

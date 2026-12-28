@@ -197,7 +197,7 @@ function afterTopTurns(alg: string): Written[] | null {
   }
   return ways;
 }
-/** The other ways to do a last-layer case that may be worth it: each of `algs` of fewer than `under` turns, after the turn of the top it needs — where it does what `done` asks. */
+/** The other ways to do a last-layer case that may be worth it: each of `algs` of fewer than `under` turns, after each turn of the top — where it does what `done` asks. */
 function otherWays(state: State, algs: readonly string[] | undefined, under: () => number, done: (after: State) => boolean): { way: Written; after: State }[] {
   const ways: { way: Written; after: State }[] = [];
   for (const alg of Array.isArray(algs) ? algs : [])
@@ -206,8 +206,8 @@ function otherWays(state: State, algs: readonly string[] | undefined, under: () 
       if ((way.turns ??= moveCount(way.moves)) >= under()) continue;
       const after = does(state, way);
       if (!done(after)) continue;
+      // (Each turn of the top it works after: a symmetric case has more than one, and they leave other endings.)
       ways.push({ way, after });
-      break;
     }
   return ways;
 }
@@ -227,7 +227,7 @@ export function lastLayer(state: State, known: Set<string> | null, algs?: Readon
   // (Another algorithm of the case leaves another permutation: each with the PLL it leads to.)
   // (Of two as short the first: the case's own algorithm before the others.)
   const take = (way: Written, after: State) => {
-    const step: AnalysisStep = { step: "oll", moves: way.moves, case: oll.id, alg: way.alg, ...(known ? { known: known.has(oll.id) } : {}) };
+    const step: AnalysisStep = { step: "oll", moves: [...way.moves], case: oll.id, alg: way.alg, ...(known ? { known: known.has(oll.id) } : {}) };
     const key = after.join(",");
     let rest = rests.get(key);
     if (!rest) rests.set(key, (rest = permuted(after, known, algs)));
@@ -256,7 +256,7 @@ function permuted(state: State, known: Set<string> | null, algs?: Readonly<Recor
         const n = turns(other.way, other.after);
         if (n < least) [way, least] = [other.way, n];
       }
-    steps.push({ step: "pll", moves: way.moves, case: pll.id, alg: way.alg, ...(known ? { known: known.has(pll.id) } : {}) });
+    steps.push({ step: "pll", moves: [...way.moves], case: pll.id, alg: way.alg, ...(known ? { known: known.has(pll.id) } : {}) });
     s = does(s, way);
   } else steps.push({ step: "pll", moves: [], case: "PLL skip" });
   const auf = ["", "U", "U2", "U'"].find((a) => isSolved(a ? applyMoves(s, a) : s)) ?? "";

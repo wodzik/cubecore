@@ -113,4 +113,14 @@ describe("scramble analysis", () => {
     expect(analyzeCross(userState, "U", { f2l: "algorithms", search: 7 as never }).steps).toEqual(plain.steps);
     expect(analyzeCross(userState, "U", { f2l: "algorithms", lastLayerAlgs: { Gb: "R U" as never, "OLL 38": [null as never, "", "x"] } }).steps).toEqual(plain.steps);
   }, 120_000);
+
+  it("the steps' moves are the caller's own: changing them leaves the next analysis as it was", () => {
+    const algs = { Gb: ["R2 F2 U R2 D' R2 D B2 U' B2 F2 R2"], "OLL 38": ["F R U' R' S U' R U R' f'"] };
+    const first = analyzeCross(userState, "U", { lastLayerAlgs: algs });
+    const steps = JSON.stringify(first.steps);
+    for (const st of first.steps) st.moves.reverse();
+    const again = analyzeCross(userState, "U", { lastLayerAlgs: algs });
+    expect(JSON.stringify(again.steps)).toBe(steps);
+    expect(followsThrough(userState, again)).toBe(true);
+  }, 120_000);
 });

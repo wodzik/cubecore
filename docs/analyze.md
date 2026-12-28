@@ -21,7 +21,9 @@ Options:
 | option | |
 |---|---|
 | `start` | `"cross"` (full solve), `"xcross"` / `"xxcross"` / `"xxxcross"` — cross + 1–3 pairs solved optimally together, best slots ("Cross+1…3") |
-| `f2l` | `"optimal"`: each pair the fewest moves keeping the cross and pairs in, over all 24 orders; `"algorithms"`: each pair its F2L case's algorithm (pre-AUF + alg) over all orders — a pair outside the 41 cases (piece in another slot) falls back to fewest moves (`how: "optimal"`) |
+| `f2l` | `"optimal"`: each pair the fewest moves keeping the cross and pairs in, over all 24 orders; `"algorithms"`: each pair its F2L case's algorithm (pre-AUF + alg) over all orders — a pair outside the 41 cases (piece in another slot) falls back to fewest moves (`how: "optimal"`); `"multislot"`: the pairs two at a time, each two the fewest moves together (a step `{ step: "pairs", slots, moves }`), an odd one by itself |
+| `search` | `0` (default): the first shortest cross, then the shortest F2L, whatever last layer they leave. `1`: every shortest cross (up to 4), several ways through the pairs and into the last one — the solve as a whole the shortest. `2`: crosses a move longer too (up to 40 in all) and more of each. Per cross colour, from a cross: about 0.1 s / 1.3 s / 15 s with `"optimal"`, 10 ms / 40 ms / 0.5 s with `"algorithms"`, 1 s / 3.5 s / 40 s with `"multislot"`. The result's `covered` says how many crosses and ways through the F2L were compared |
+| `lastLayerAlgs` | more algorithms of OLL / PLL cases by case id (`{ "OLL 27": [...], T: [...] }`): the shortest ending (OLL + PLL + AUF) is taken; ones that don't do the case are passed over |
 | `crosses` | faces to try (default all six) |
 | `known` | case ids the solver knows ("F2L 7", "OLL 27", "T") — steps get `known: true / false` (coverage) |
 

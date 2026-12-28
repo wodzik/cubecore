@@ -1,7 +1,7 @@
 /**
  * The analyser in a Web Worker. Each method's tables are built when it's
  * first asked for (CFOP's a few seconds, once per device; then an analysis of
- * all six cross colours takes ~0.5 s optimal / ~50 ms by algorithms). Use it through `createAnalyzerWorker()`.
+ * all six cross colours takes ~0.5 s optimal / ~50 ms by algorithms — many times that with a wider `search` or multislotting; one request at a time). Use it through `createAnalyzerWorker()`.
  */
 
 import { type StageDef } from "@cubecore/core";

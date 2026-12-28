@@ -20,7 +20,9 @@ let firstRun = true;
 const label = (s: AnalysisStep) =>
   s.step === "pair"
     ? `Pair ${s.slot}`
-    : s.step === "cross"
+    : s.step === "pairs"
+      ? `Pairs ${s.slots.join(" + ")}`
+      : s.step === "cross"
       ? method() === "zz" ? "EOCross" : s.slots?.length ? `Cross+${s.slots.length} (${s.slots.join(" ")})` : "Cross"
       : s.step === "eoline"
         ? "EOLine"

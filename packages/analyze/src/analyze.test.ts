@@ -107,4 +107,10 @@ describe("scramble analysis", () => {
     expect(b.length).toBeLessThanOrEqual(plain.length);
     expect(analyzeCross(userState, "U", { lastLayerAlgs: {} }).steps).toEqual(plain.steps);
   }, 120_000);
+
+  it("a search width that isn't one: as the narrowest; what isn't a list of algorithms: passed over", () => {
+    const plain = analyzeCross(userState, "U", { f2l: "algorithms" });
+    expect(analyzeCross(userState, "U", { f2l: "algorithms", search: 7 as never }).steps).toEqual(plain.steps);
+    expect(analyzeCross(userState, "U", { f2l: "algorithms", lastLayerAlgs: { Gb: "R U" as never, "OLL 38": [null as never, "", "x"] } }).steps).toEqual(plain.steps);
+  }, 120_000);
 });

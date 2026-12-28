@@ -38,6 +38,7 @@ import {
   type StageDef,
   type State,
   applyMoves,
+  applyPermutation,
   checks,
   isSolved,
   moveCount,
@@ -177,20 +178,35 @@ function pairStep(state: State, done: F2LSlot[], slot: F2LSlot, mode: "optimal" 
 }
 
 const TOP_TURNS = ["", "U", "U2", "U'"] as const;
-type Written = { alg: string; moves: Move[] };
-/** The other ways to do a last-layer case: each of `algs` after the turn of the top it needs, where it does what `done` asks. */
-function otherWays(state: State, algs: readonly string[] | undefined, done: (s: State) => boolean): Written[] {
-  const ways: Written[] = [];
-  for (const alg of algs ?? [])
-    for (const auf of TOP_TURNS) {
-      let moves: Move[];
-      try {
-        moves = simplify(toFaceTurns(`${auf} ${alg}`).moves);
-      } catch {
-        break; // not an algorithm
-      }
-      if (!done(applyMoves(state, moves))) continue;
-      ways.push({ alg: `${auf} ${alg}`.trim(), moves });
+/** `net`: what the moves do, as one permutation (applied in one step — a last layer tries hundreds). */
+type Written = { alg: string; moves: Move[]; net?: State; turns?: number };
+const UNTURNED: State = Uint8Array.from({ length: 54 }, (_, i) => i);
+const does = (state: State, w: Written): State => applyPermutation(state, (w.net ??= applyMoves(UNTURNED, w.moves)));
+/** An algorithm after each turn of the top, as face turns — worked out once (null: not an algorithm). */
+const written = new Map<string, Written[] | null>();
+function afterTopTurns(alg: string): Written[] | null {
+  let ways = written.get(alg);
+  if (ways === undefined) {
+    try {
+      ways = typeof alg === "string" && alg.trim() ? TOP_TURNS.map((auf) => ({ alg: `${auf} ${alg}`.trim(), moves: simplify(toFaceTurns(`${auf} ${alg}`).moves) })) : null;
+    } catch {
+      ways = null;
+    }
+    if (written.size > 20_000) written.clear();
+    written.set(alg, ways);
+  }
+  return ways;
+}
+/** The other ways to do a last-layer case that may be worth it: each of `algs` of fewer than `under` turns, after the turn of the top it needs — where it does what `done` asks. */
+function otherWays(state: State, algs: readonly string[] | undefined, under: () => number, done: (after: State) => boolean): { way: Written; after: State }[] {
+  const ways: { way: Written; after: State }[] = [];
+  for (const alg of Array.isArray(algs) ? algs : [])
+    for (const way of afterTopTurns(alg) ?? []) {
+      // (The turns alone too many: not looked at — most are.)
+      if ((way.turns ??= moveCount(way.moves)) >= under()) continue;
+      const after = does(state, way);
+      if (!done(after)) continue;
+      ways.push({ way, after });
       break;
     }
   return ways;
@@ -199,32 +215,49 @@ function otherWays(state: State, algs: readonly string[] | undefined, done: (s: 
 /** The last layer by OLL then PLL; `algs`: more algorithms of the cases (by id) — the shortest way through both is taken. */
 export function lastLayer(state: State, known: Set<string> | null, algs?: Readonly<Record<string, readonly string[]>>): { steps: AnalysisStep[]; state: State } {
   const oll = recognizeOll(state);
-  if (!oll) return permuted([{ step: "oll", moves: [], case: "OLL skip" }], state, known, algs);
+  if (!oll) {
+    const rest = permuted(state, known, algs);
+    return { steps: [{ step: "oll", moves: [], case: "OLL skip" }, ...rest.steps], state: rest.state };
+  }
   const first: Written = { alg: `${oll.preAuf} ${oll.alg}`.trim(), moves: simplify(toFaceTurns(`${oll.preAuf} ${oll.alg}`).moves) };
   const oriented = (s: State) => checks.f2lSolved(s) && checks.topOriented(s);
   let best: { steps: AnalysisStep[]; state: State; length: number } | null = null;
+  // (Many of a case's algorithms leave the same permutation: its PLL worked out once.)
+  const rests = new Map<string, { steps: AnalysisStep[]; state: State }>();
   // (Another algorithm of the case leaves another permutation: each with the PLL it leads to.)
   // (Of two as short the first: the case's own algorithm before the others.)
-  for (const way of [first, ...otherWays(state, algs?.[oll.id], oriented)]) {
+  const take = (way: Written, after: State) => {
     const step: AnalysisStep = { step: "oll", moves: way.moves, case: oll.id, alg: way.alg, ...(known ? { known: known.has(oll.id) } : {}) };
-    const rest = permuted([step], applyMoves(state, way.moves), known, algs);
-    const length = rest.steps.reduce((n, st) => n + moveCount(st.moves), 0);
-    if (!best || length < best.length) best = { ...rest, length };
-  }
+    const key = after.join(",");
+    let rest = rests.get(key);
+    if (!rest) rests.set(key, (rest = permuted(after, known, algs)));
+    const steps = [step, ...rest.steps];
+    const length = steps.reduce((n, st) => n + moveCount(st.moves), 0);
+    if (!best || length < best.length) best = { steps, state: rest.state, length };
+  };
+  take(first, does(state, first));
+  for (const alg of Array.isArray(algs?.[oll.id]) ? algs![oll.id]! : []) for (const { way, after } of otherWays(state, [alg], () => best!.length, oriented)) take(way, after);
   return { steps: best!.steps, state: best!.state };
 }
 
-/** The PLL (and the last turn of the top) after `steps`. */
-function permuted(steps: AnalysisStep[], state: State, known: Set<string> | null, algs?: Readonly<Record<string, readonly string[]>>): { steps: AnalysisStep[]; state: State } {
+/** The PLL (and the last turn of the top) of an oriented last layer. */
+function permuted(state: State, known: Set<string> | null, algs?: Readonly<Record<string, readonly string[]>>): { steps: AnalysisStep[]; state: State } {
+  const steps: AnalysisStep[] = [];
   let s = state;
   const pll = recognizePll(s);
   if (pll) {
     const first: Written = { alg: `${pll.preAuf} ${pll.alg}`.trim(), moves: simplify(toFaceTurns(`${pll.preAuf} ${pll.alg}`).moves) };
     // With the last turn of the top each leaves: that one is a turn of the solve too.
-    const turns = (w: Written) => moveCount(w.moves) + (isSolved(applyMoves(s, w.moves)) ? 0 : 1);
-    const way = otherWays(s, algs?.[pll.id], checks.solvedUpToAuf).reduce((a, b) => (turns(b) < turns(a) ? b : a), first);
+    const turns = (w: Written, after: State) => moveCount(w.moves) + (isSolved(after) ? 0 : 1);
+    let way = first;
+    let least = turns(first, does(s, first));
+    for (const alg of Array.isArray(algs?.[pll.id]) ? algs![pll.id]! : [])
+      for (const other of otherWays(s, [alg], () => least, checks.solvedUpToAuf)) {
+        const n = turns(other.way, other.after);
+        if (n < least) [way, least] = [other.way, n];
+      }
     steps.push({ step: "pll", moves: way.moves, case: pll.id, alg: way.alg, ...(known ? { known: known.has(pll.id) } : {}) });
-    s = applyMoves(s, way.moves);
+    s = does(s, way);
   } else steps.push({ step: "pll", moves: [], case: "PLL skip" });
   const auf = ["", "U", "U2", "U'"].find((a) => isSolved(a ? applyMoves(s, a) : s)) ?? "";
   if (auf) {
@@ -320,7 +353,7 @@ export function analyzeCross(scrambled: State, face: Face, options: AnalyzeOptio
   const frame = FRAMES.find((f) => f.face.D === face)!;
   const known = options.known ? new Set(options.known) : null;
   const mode = options.f2l ?? "optimal";
-  const w = WIDTH[options.search ?? 0];
+  const w = WIDTH[options.search ?? 0] ?? WIDTH[0];
   // As held: sticker names renamed so the cross face is D (colour logic is unaffected).
   const start = reframe(scrambled, frame);
   const first = { cross: 0, xcross: 1, xxcross: 2, xxxcross: 3 }[options.start ?? "cross"];
@@ -338,7 +371,7 @@ export function analyzeCross(scrambled: State, face: Face, options: AnalyzeOptio
       if (!best || length < best.length) best = { steps, length, order: pairs.order };
     }
   }
-  if (!best) throw new Error("No cross found");
+  if (!best) throw new Error(covered.crosses ? "No way through the pairs found" : "No cross found");
   return { face, rotation: rotationFor(frame), frame, steps: best.steps, length: best.length, pairOrder: best.order, covered };
 }
 

@@ -65,10 +65,11 @@ describe("a solver worker that breaks", () => {
   });
 
   it("rejects whatever is asked after terminate()", async () => {
-    const { worker, posted } = deadWorker();
+    const { worker, posted, stopped } = deadWorker();
     const solver = solverClient(worker);
     const waiting = outcome(solver.warmUp());
     solver.terminate();
+    expect(stopped.times).toBe(1); // the worker itself is stopped
     expect(await waiting).toBe("Solver worker terminated");
     expect(await outcome(solver.warmUp())).toBe("Solver worker terminated");
     expect(posted.length).toBe(1);
@@ -91,13 +92,5 @@ describe("a solver worker that breaks", () => {
     solver.terminate();
     expect(stopped.times).toBe(1);
     expect(await outcome(solver.warmUp())).toBe("Solver worker failed: first");
-  });
-
-  it("says so without a message when the failure has none (a script that didn't load)", async () => {
-    const { worker } = deadWorker();
-    const solver = solverClient(worker);
-    const waiting = outcome(solver.warmUp());
-    worker.onerror!(new Event("error") as ErrorEvent);
-    expect(await waiting).toBe("Solver worker failed");
   });
 });

@@ -32,10 +32,11 @@ describe("an analyser worker that breaks", () => {
   });
 
   it("rejects whatever is asked after terminate()", async () => {
-    const { worker, posted } = deadWorker();
+    const { worker, posted, stopped } = deadWorker();
     const analyzer = analyzerClient(worker);
     const waiting = outcome(analyzer.analyze("R"));
     analyzer.terminate();
+    expect(stopped.times).toBe(1); // the worker itself is stopped
     expect(await waiting).toBe("Analyzer worker terminated");
     expect(await outcome(analyzer.analyze("R"))).toBe("Analyzer worker terminated");
     expect(posted.length).toBe(1);

@@ -93,6 +93,8 @@ interface AxisGroup {
   faces: Move["family"][];
   /** Quarter turns (mod 4) each face has to get, clockwise. */
   target: number[];
+  /** The face is turned by more than one of the steps (U2 y U2; a 2x2's R2 L2, both its R): on its way it can be any part of the way round. */
+  again: boolean[];
 }
 
 type StepStatus = "done" | "partial" | "todo";
@@ -132,11 +134,12 @@ export class SequenceTracker {
     for (let i = 0; i < this.steps.length; ) {
       let j = i + 1;
       while (j < this.steps.length && sameAxis(this.steps[i].move, this.steps[j].move)) j++;
-      const group: AxisGroup = { start: i, end: j, faces: [], target: [] };
+      const group: AxisGroup = { start: i, end: j, faces: [], target: [], again: [] };
       for (let k = i; k < j; k++) {
         const { family, amount } = this.steps[k].move;
         let f = group.faces.indexOf(family);
         if (f < 0) f = group.faces.push(family) - 1;
+        group.again[f] = group.target[f] !== undefined;
         group.target[f] = ((group.target[f] ?? 0) + amountQuarters(amount)) % 4;
         this.groupOf[k] = this.groups.length;
       }
@@ -264,13 +267,14 @@ export class SequenceTracker {
   /**
    * Where the current state is on the path, if anywhere: after `done` steps —
    * or inside an axis group, each of its faces some way to its target (a
-   * half turn: any part, either way; a quarter: not yet or done).
+   * half turn, or a face turned by several steps: any part, either way; a
+   * quarter: not yet or done).
    */
   private locate(): { done: number; group: { group: AxisGroup; got: number[] } | null } | null {
     for (let k = this.path.length - 1; k >= 0; k--) if (statesEqual(this.path[k], this.cur)) return { done: k, group: null };
     for (let gi = this.groups.length - 1; gi >= 0; gi--) {
       const group = this.groups[gi];
-      const options = group.target.map((t) => (t === 2 ? [0, 1, 2, 3] : t === 0 ? [0] : [0, t]));
+      const options = group.target.map((t, f) => (t === 2 || group.again[f] ? [0, 1, 2, 3] : t === 0 ? [0] : [0, t]));
       for (const got of combinations(options)) {
         if (got.every((q) => q === 0) || got.every((q, f) => q === group.target[f])) continue; // on the path: found above
         let s = this.path[group.start];

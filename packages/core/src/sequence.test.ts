@@ -188,3 +188,30 @@ describe("a slip on a smart 2x2", () => {
     expect(formatAlg(feed(t, "F").undoHeld!)).toBe("D'");
   });
 });
+
+describe("one face turned by two moves in a row", () => {
+  it("is followed quarter by quarter, never off the path (U2 y U2)", () => {
+    const t = new SequenceTracker("U2 y U2 R", S);
+    for (const m of ["U", "U", "U"]) expect(feed(t, m).undo).toEqual([]);
+    const p = feed(t, "U");
+    expect(p.undo).toEqual([]);
+    expect(p.done).toBe(2);
+    expect(feed(t, "B").complete).toBe(true); // (after the y the R written is the cube's B)
+  });
+
+  it("the other way round too, and a turn of another face is still a slip", () => {
+    const t = new SequenceTracker("U2 y U R", S);
+    expect(feed(t, "U'").undo).toEqual([]); // U2 U: one quarter back does it
+    expect(t.progress.done).toBe(2);
+    const off = new SequenceTracker("U2 y U R", S);
+    feed(off, "U");
+    expect(feed(off, "F").undo.length).toBe(1);
+  });
+
+  it("a 2x2's R2 L2 — to the cube its R all the way round", () => {
+    const t = new SequenceTracker("F R2 L2 U", S, { pocket: true });
+    feed(t, "F");
+    for (const m of ["R", "R", "R"]) expect(feed(t, m).undo).toEqual([]);
+    expect(feed(t, "R").done).toBe(3);
+  });
+});

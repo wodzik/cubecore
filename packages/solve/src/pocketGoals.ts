@@ -41,7 +41,7 @@ import {
 
 /** What is to be made: one face, one layer, the whole cube, one layer with a corner of it twisted in its place, or one layer with a corner of it out of its place ("short"). */
 export type PocketGoal = "face" | "layer" | "solved" | "twisted" | "short";
-/** The colour a face or a layer (whole, or twisted) is made in — the colour of that face of a solved cube — or null: any. */
+/** The colour a face or a layer (whole, twisted, or a corner short) is made in — the colour of that face of a solved cube — or null: any. */
 export type PocketColour = Face | null;
 
 const TURNS: readonly Move[] = parseAlg("R R2 R' U U2 U' F F2 F'");

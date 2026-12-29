@@ -285,7 +285,7 @@ describe("2x2 goals", () => {
   });
 
   describe("a layer a corner short", () => {
-    /** By the definition, on the corners themselves: three of a face's places hold pieces with the colour there that are in one arrangement of a made layer, the fourth a piece without the colour. */
+    /** By the definition, read off each corner's stickers: three of a face's places hold pieces with the colour there that are in one arrangement of a made layer, the fourth a piece without the colour. */
     function shortBy(state: State, colour: PocketColour): boolean {
       const sticker = (i: number) => FACES[colorOf(state[i])];
       for (const of of colour ? [colour] : FACES)

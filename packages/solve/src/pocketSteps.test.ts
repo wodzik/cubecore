@@ -220,6 +220,21 @@ describe("a case by the algorithm that does it", () => {
 });
 
 describe("how an algorithm is done on a position, looked up", () => {
+  test("is the same on a cube of any colours up: the hold differs, the turns done do not", () => {
+    const holds = ["", "x", "x2", "x'", "z", "z'"].flatMap((a) => ["", "y", "y2", "y'"].map((b) => `${a} ${b}`.trim()));
+    for (const alg of [SUNE, "x R2 U' B2 U2 R2 U' R2", "y R U2 R' z U R' U'", "R2 F2 R2"]) {
+      // The position the algorithm solves after a U, on the cube turned over each way first: other colours up, the same case.
+      const uses = holds.map((hold) => pocketSolveWith(applyMoves(applyMoves(solvedState(), hold), `${formatAlg(invert(parseAlg(alg)))} U'`), alg));
+      expect(uses.every((use) => use !== null)).toBe(true);
+      const turns = (use: NonNullable<(typeof uses)[number]>) => formatAlg([...use.top, ...use.alg, ...use.last]);
+      expect(new Set(uses.map((use) => turns(use!))).size).toBe(1);
+      holds.forEach((hold, i) => {
+        const use = uses[i]!;
+        expect(isPocketSolved(applyMoves(applyMoves(applyMoves(solvedState(), hold), `${formatAlg(invert(parseAlg(alg)))} U'`), [...use.hold, ...use.top, ...use.alg, ...use.last]))).toBe(true);
+      });
+    }
+  });
+
   const HOLDS = ["", "x", "x2", "x'", "z", "z'"].flatMap((a) => ["", "y", "y2", "y'"].map((b) => parseAlg(`${a} ${b}`.trim())));
   const TOPS = ["", "U", "U2", "U'"].map((t) => parseAlg(t));
   const rotation = (m: { family: string }) => "xyz".includes(m.family);

@@ -93,7 +93,11 @@ interface AxisGroup {
   faces: Move["family"][];
   /** Quarter turns (mod 4) each face has to get, clockwise. */
   target: number[];
-  /** The face is turned by more than one of the steps (U2 y U2; a 2x2's R2 L2, both its R): on its way it can be any part of the way round. */
+  /**
+   * The face is turned by more than one of the steps, a half turn among them
+   * (U2 y U2; a 2x2's R2 L2, both its R): on its way it can be any part of
+   * the way round, and where it is among its steps is told by the steps done.
+   */
   again: boolean[];
 }
 
@@ -135,14 +139,18 @@ export class SequenceTracker {
       let j = i + 1;
       while (j < this.steps.length && sameAxis(this.steps[i].move, this.steps[j].move)) j++;
       const group: AxisGroup = { start: i, end: j, faces: [], target: [], again: [] };
+      const steps: number[] = [];
+      const halves: boolean[] = [];
       for (let k = i; k < j; k++) {
         const { family, amount } = this.steps[k].move;
         let f = group.faces.indexOf(family);
         if (f < 0) f = group.faces.push(family) - 1;
-        group.again[f] = group.target[f] !== undefined;
+        steps[f] = (steps[f] ?? 0) + 1;
+        halves[f] = halves[f] || amount === 2;
         group.target[f] = ((group.target[f] ?? 0) + amountQuarters(amount)) % 4;
         this.groupOf[k] = this.groups.length;
       }
+      group.again = steps.map((n, f) => n > 1 && halves[f]);
       this.groups.push(group);
       i = j;
     }
@@ -198,9 +206,31 @@ export class SequenceTracker {
     const g = this.anchorGroup;
     if (g && i >= g.group.start && i < g.group.end) {
       const f = g.group.faces.indexOf(this.steps[i].move.family);
+      if (g.group.again[f]) {
+        // Its steps in turn: the ones before the anchor done, the next one part way once the face has left where they put it.
+        if (i < this.anchor) return "done";
+        const next = this.nextOf(g.group, f);
+        return next && next.step === i && next.into !== 0 ? "partial" : "todo";
+      }
       return g.got[f] === g.group.target[f] ? "done" : g.got[f] === 0 ? "todo" : "partial";
     }
     return i < this.anchor ? "done" : "todo";
+  }
+
+  /**
+   * A face turned by several steps of the group (`again`): its first step not
+   * done, and how far into it the face is (quarters clockwise, mod 4) from
+   * where the steps done left it. Null when all its steps are done.
+   */
+  private nextOf(group: AxisGroup, f: number): { step: number; into: number } | null {
+    const got = this.anchorGroup?.group === group ? this.anchorGroup.got[f] : 0;
+    let base = 0;
+    for (let i = group.start; i < group.end; i++) {
+      if (this.steps[i].move.family !== group.faces[f]) continue;
+      if (i >= this.anchor) return { step: i, into: (((got - base) % 4) + 4) % 4 };
+      base += amountQuarters(this.steps[i].move.amount);
+    }
+    return null;
   }
 
   /**
@@ -246,14 +276,22 @@ export class SequenceTracker {
     const g = this.anchorGroup;
     if (g) {
       // Half turns started (R2 L2: one or both half done): the rest of each, the way it was started.
+      let of: number | null = null; // the step the first of them belongs to
       const halves = g.group.faces.flatMap((family, f): Move[] => {
         const got = g.got[f];
-        return got !== 0 && got !== g.group.target[f] ? [{ family, amount: got === 1 ? 1 : -1 }] : [];
+        if (g.group.again[f]) {
+          // Turned by several steps: the rest of the one under way — on the way it was started, or back where it went past.
+          const next = this.nextOf(g.group, f);
+          if (!next || next.into === 0) return [];
+          of ??= next.step;
+          const left = (((amountQuarters(this.steps[next.step].move.amount) - next.into) % 4) + 4) % 4;
+          return [{ family, amount: left === 3 ? -1 : 1 }];
+        }
+        if (got === 0 || got === g.group.target[f]) return [];
+        of ??= this.steps.findIndex((s, i) => i >= g.group.start && s.move.family === family);
+        return [{ family, amount: got === 1 ? 1 : -1 }];
       });
-      if (halves.length) {
-        const first = this.steps.findIndex((s, i) => i >= g.group.start && s.move.family === halves[0].family);
-        return { kind: "finish", arrows: halves.map((m) => turnArrow(m)), token: this.steps[first].token };
-      }
+      if (halves.length) return { kind: "finish", arrows: halves.map((m) => turnArrow(m)), token: this.steps[of!].token };
       // Else a face of the axis went first (R L done as L R): the next one left, as written.
     }
     const first = this.steps.findIndex((s) => s.token === step.token);
@@ -271,7 +309,9 @@ export class SequenceTracker {
    * quarter: not yet or done).
    */
   private locate(): { done: number; group: { group: AxisGroup; got: number[] } | null } | null {
-    for (let k = this.path.length - 1; k >= 0; k--) if (statesEqual(this.path[k], this.cur)) return { done: k, group: null };
+    // (A sequence can pass a state twice — U2 y U2, a 2x2's R2 L2: the nearest point on from where it was, else the last one before.)
+    for (let k = this.anchor; k < this.path.length; k++) if (statesEqual(this.path[k], this.cur)) return { done: k, group: null };
+    for (let k = this.anchor - 1; k >= 0; k--) if (statesEqual(this.path[k], this.cur)) return { done: k, group: null };
     for (let gi = this.groups.length - 1; gi >= 0; gi--) {
       const group = this.groups[gi];
       const options = group.target.map((t, f) => (t === 2 || group.again[f] ? [0, 1, 2, 3] : t === 0 ? [0] : [0, t]));
@@ -283,10 +323,12 @@ export class SequenceTracker {
         });
         if (!statesEqual(s, this.cur)) continue;
         const at = { group, got };
+        // (A face turned by several steps: those done before stay done — where the face is doesn't say which of them it is in.)
+        const kept = this.anchor > group.start && this.anchor <= group.end ? this.anchor : group.start;
         let done = group.start;
         while (done < group.end) {
           const f = group.faces.indexOf(this.steps[done].move.family);
-          if (got[f] !== group.target[f]) break;
+          if (group.again[f] ? done >= kept : got[f] !== group.target[f]) break;
           done++;
         }
         return { done, group: at };

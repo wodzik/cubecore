@@ -165,3 +165,9 @@ formatAlg(toFaceTurns("R U' L' U R' U' L", IDENTITY_FRAME, { pocket: true }).mov
 
 (How real 2x2 cubes report an L is taken from their having no centres; it has
 not been checked on one.)
+
+What the cube can't say, the tracker can't know: a slip made on L, D or B is
+taken back in state all the same, but leaves the cube held another way than
+the sequence goes on for; and written moves that are no turn to a 2x2 (R2 L2,
+R L': the cube turned over in the hands) are steps like any other — due in
+their turn, done when the cube has reported them.

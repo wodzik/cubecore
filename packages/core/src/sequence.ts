@@ -103,6 +103,17 @@ interface AxisGroup {
 
 type StepStatus = "done" | "partial" | "todo";
 
+/** Inside an axis group: how far each of its faces got. */
+interface InGroup {
+  group: AxisGroup;
+  /** Quarter turns (mod 4) each face got, clockwise, from the group's start. */
+  got: number[];
+  /** A face turned by several steps (`again`): how many of them are made — where the face is doesn't say. */
+  made: number[];
+  /** …and how far into the next one it is (quarters clockwise, mod 4; 0: not started). */
+  into: number[];
+}
+
 export class SequenceTracker {
   readonly written: Move[];
   readonly steps: SequenceStep[];
@@ -114,7 +125,7 @@ export class SequenceTracker {
   private readonly groupOf: number[] = []; // step index → its group
   private anchor = 0; // last matching step index
   /** At the anchor, inside an axis group: how far each of its faces got (quarters). */
-  private anchorGroup: { group: AxisGroup; got: number[] } | null = null;
+  private anchorGroup: InGroup | null = null;
   private offPath: Move[] = []; // moves since the last matching point
   private readonly maxCorrection: number;
   private readonly pocket: boolean;
@@ -150,7 +161,7 @@ export class SequenceTracker {
         group.target[f] = ((group.target[f] ?? 0) + amountQuarters(amount)) % 4;
         this.groupOf[k] = this.groups.length;
       }
-      group.again = steps.map((n, f) => n > 1 && halves[f]);
+      group.again = steps.map((n) => n > 1);
       this.groups.push(group);
       i = j;
     }
@@ -207,30 +218,47 @@ export class SequenceTracker {
     if (g && i >= g.group.start && i < g.group.end) {
       const f = g.group.faces.indexOf(this.steps[i].move.family);
       if (g.group.again[f]) {
-        // Its steps in turn: the ones before the anchor done, the next one part way once the face has left where they put it.
-        if (i < this.anchor) return "done";
-        const next = this.nextOf(g.group, f);
-        return next && next.step === i && next.into !== 0 ? "partial" : "todo";
+        // Its steps in turn: so many made, the next one part way once the face has left where they put it.
+        const nth = this.nthOf(g.group, f, i);
+        return nth < g.made[f] ? "done" : nth === g.made[f] && g.into[f] !== 0 ? "partial" : "todo";
       }
       return g.got[f] === g.group.target[f] ? "done" : g.got[f] === 0 ? "todo" : "partial";
     }
     return i < this.anchor ? "done" : "todo";
   }
 
+  /** Which of the face's steps in the group step `i` is (0: its first). */
+  private nthOf(group: AxisGroup, f: number, i: number): number {
+    let n = 0;
+    for (let k = group.start; k < i; k++) if (this.steps[k].move.family === group.faces[f]) n++;
+    return n;
+  }
+
+  /** The face's `n`th step in the group; -1 when it has fewer. */
+  private stepOf(group: AxisGroup, f: number, n: number): number {
+    for (let k = group.start; k < group.end; k++) if (this.steps[k].move.family === group.faces[f] && n-- === 0) return k;
+    return -1;
+  }
+
   /**
-   * A face turned by several steps of the group (`again`): its first step not
-   * done, and how far into it the face is (quarters clockwise, mod 4) from
-   * where the steps done left it. Null when all its steps are done.
+   * A face turned by several steps (`again`) that got `got` quarters: how
+   * many of its steps are made and how far into the next it is. The face's
+   * place alone can be read several ways (U2 U2 at no turn: none made, or
+   * both) — the one nearest on from `before` steps made, else the nearest
+   * back. Null: nowhere its steps pass.
    */
-  private nextOf(group: AxisGroup, f: number): { step: number; into: number } | null {
-    const got = this.anchorGroup?.group === group ? this.anchorGroup.got[f] : 0;
+  private readAgain(group: AxisGroup, f: number, got: number, before: number): { made: number; into: number } | null {
+    const mine: number[] = [];
+    for (let k = group.start; k < group.end; k++) if (this.steps[k].move.family === group.faces[f]) mine.push(amountQuarters(this.steps[k].move.amount));
+    const reads: { made: number; into: number }[] = [];
     let base = 0;
-    for (let i = group.start; i < group.end; i++) {
-      if (this.steps[i].move.family !== group.faces[f]) continue;
-      if (i >= this.anchor) return { step: i, into: (((got - base) % 4) + 4) % 4 };
-      base += amountQuarters(this.steps[i].move.amount);
+    for (let made = 0; made <= mine.length; made++) {
+      const into = (((got - base) % 4) + 4) % 4;
+      // Between its steps; or part way through a half turn, either way round.
+      if (into === 0 || (made < mine.length && mine[made] === 2 && into !== 2)) reads.push({ made, into });
+      base += mine[made] ?? 0;
     }
-    return null;
+    return reads.find((r) => r.made >= before) ?? reads.at(-1) ?? null;
   }
 
   /**
@@ -240,7 +268,13 @@ export class SequenceTracker {
   private wrongWayStep(undo: readonly Move[]): number | null {
     if (undo.length !== 1 || this.anchor >= this.steps.length) return null;
     const end = this.groups[this.groupOf[this.anchor]].end;
-    for (let i = this.anchor; i < end; i++) if (this.steps[i].move.family === undo[0].family && this.stepStatus(i) !== "done") return i;
+    for (let i = this.anchor; i < end; i++) {
+      const step = this.steps[i].move;
+      if (step.family !== undo[0].family || this.stepStatus(i) === "done") continue;
+      // The face's first step still to do. (Taken back and then made is no turn at all: that step is made, out of its
+      // order — a slip like any other, not its face the wrong way.)
+      return (amountQuarters(undo[0].amount) + amountQuarters(step.amount)) % 4 === 0 ? null : i;
+    }
     return null;
   }
 
@@ -280,12 +314,10 @@ export class SequenceTracker {
       const halves = g.group.faces.flatMap((family, f): Move[] => {
         const got = g.got[f];
         if (g.group.again[f]) {
-          // Turned by several steps: the rest of the one under way — on the way it was started, or back where it went past.
-          const next = this.nextOf(g.group, f);
-          if (!next || next.into === 0) return [];
-          of ??= next.step;
-          const left = (((amountQuarters(this.steps[next.step].move.amount) - next.into) % 4) + 4) % 4;
-          return [{ family, amount: left === 3 ? -1 : 1 }];
+          // Turned by several steps: the rest of the one under way, on the way it was started.
+          if (g.into[f] === 0) return [];
+          of ??= this.stepOf(g.group, f, g.made[f]);
+          return [{ family, amount: g.into[f] === 1 ? 1 : -1 }];
         }
         if (got === 0 || got === g.group.target[f]) return [];
         of ??= this.steps.findIndex((s, i) => i >= g.group.start && s.move.family === family);
@@ -308,7 +340,7 @@ export class SequenceTracker {
    * half turn, or a face turned by several steps: any part, either way; a
    * quarter: not yet or done).
    */
-  private locate(): { done: number; group: { group: AxisGroup; got: number[] } | null } | null {
+  private locate(): { done: number; group: InGroup | null } | null {
     // (A sequence can pass a state twice — U2 y U2, a 2x2's R2 L2: the nearest point on from where it was, else the last one before.)
     for (let k = this.anchor; k < this.path.length; k++) if (statesEqual(this.path[k], this.cur)) return { done: k, group: null };
     for (let k = this.anchor - 1; k >= 0; k--) if (statesEqual(this.path[k], this.cur)) return { done: k, group: null };
@@ -322,13 +354,26 @@ export class SequenceTracker {
           if (q) s = applyMove(s, { family: group.faces[f], amount: q === 3 ? -1 : (q as 1 | 2) });
         });
         if (!statesEqual(s, this.cur)) continue;
-        const at = { group, got };
-        // (A face turned by several steps: those done before stay done — where the face is doesn't say which of them it is in.)
-        const kept = this.anchor > group.start && this.anchor <= group.end ? this.anchor : group.start;
+        // Faces turned by several steps: which of them are made (from where it was: the steps made so far).
+        const made: number[] = [];
+        const into: number[] = [];
+        let read = true;
+        for (let f = 0; f < group.faces.length && read; f++) {
+          made[f] = 0;
+          into[f] = 0;
+          if (!group.again[f]) continue;
+          const before = this.anchorGroup?.group === group ? this.anchorGroup.made[f] : this.nthOf(group, f, Math.min(Math.max(this.anchor, group.start), group.end));
+          const r = this.readAgain(group, f, got[f], before);
+          if (!r) read = false;
+          else [made[f], into[f]] = [r.made, r.into];
+        }
+        if (!read) continue;
+        const at: InGroup = { group, got, made, into };
         let done = group.start;
+        const seen = group.faces.map(() => 0);
         while (done < group.end) {
           const f = group.faces.indexOf(this.steps[done].move.family);
-          if (group.again[f] ? done >= kept : got[f] !== group.target[f]) break;
+          if (group.again[f] ? seen[f]++ >= made[f] : got[f] !== group.target[f]) break;
           done++;
         }
         return { done, group: at };

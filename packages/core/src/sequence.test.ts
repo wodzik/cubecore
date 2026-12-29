@@ -257,11 +257,63 @@ describe("a face turned by two moves in a row: the arrow, and what is done", () 
     expect(feed(t, "U U").done).toBe(2);
   });
 
-  it("quarter turns of one face that undo each other are no half turn: out of their order, a slip as before", () => {
+  it("a face's quarter turns are made in their turn: the first of them before another face's is no slip, a later one is", () => {
     const m = new SequenceTracker("M R' U", S); // to the cube: L' R, then R'
-    expect(formatAlg(feed(m, "R").undo)).toBe("R'"); // (the M's R before its L', with the R' after: where it started to the cube — off)
+    expect(feed(m, "R").undo).toEqual([]); // the M's own R before its L'
+    expect(feed(m, "L'").done).toBe(2);
+    expect(feed(m, "R'").done).toBe(3);
     const d = new SequenceTracker("U D U' R", S);
     expect(formatAlg(feed(d, "D U'").undo)).toBe("U");
     expect(formatAlg(feed(new SequenceTracker("F U D U' R", S), "U'").undo)).toBe("U");
+  });
+});
+
+describe("a face turned by several moves: past them, out of their order", () => {
+  const arrow = (family: "U" | "D" | "R" | "F", amount: 1 | -1) => [turnArrow({ family, amount })];
+
+  it("is not complete a quarter past its last turn — the arrow leads back", () => {
+    const t = new SequenceTracker("R U2 y U2", S);
+    expect(feed(t, "R U U U U").complete).toBe(true);
+    let p = feed(t, "U");
+    expect(p).toMatchObject({ complete: false, done: 2, tokens: ["done", "done", "done", "partial"] });
+    expect(t.nextTurn).toMatchObject({ kind: "finish", arrows: arrow("U", -1) });
+    expect(feed(t, "U'").complete).toBe(true);
+    // Taken back a quarter: on again.
+    p = feed(t, "U'");
+    expect(p.complete).toBe(false);
+    expect(t.nextTurn).toMatchObject({ kind: "finish", arrows: arrow("U", 1) });
+    expect(feed(t, "U").complete).toBe(true);
+  });
+
+  it("the same on a 2x2 (R2 L2), and with a move after them", () => {
+    const t = new SequenceTracker("F R2 L2", S, { pocket: true });
+    expect(feed(t, "F R R R R").complete).toBe(true);
+    expect(feed(t, "R'").complete).toBe(false);
+    expect(feed(t, "R").complete).toBe(true);
+    const u = new SequenceTracker("R U2 y U2 F", S);
+    feed(u, "R U U U U");
+    expect(feed(u, "U'").tokens).toEqual(["done", "done", "done", "partial", "todo"]);
+    expect(u.nextTurn).toMatchObject({ kind: "finish", arrows: arrow("U", 1), token: 3 });
+  });
+
+  it("made before a move of another face on its axis: that move is the one due, not the face again", () => {
+    const t = new SequenceTracker("D U2 y U2 R", S);
+    const p = feed(t, "U U"); // the first U2, before the D
+    expect(p.undo).toEqual([]);
+    expect(p.tokens).toEqual(["current", "done", "todo", "todo", "todo"]);
+    expect(t.nextTurn).toMatchObject({ kind: "next", arrows: arrow("D", 1), token: 0 });
+    expect(feed(t, "D").done).toBe(2);
+    const d = new SequenceTracker("D' U' D2 R", S);
+    feed(d, "D' U' D D U"); // the U' taken back after the D2
+    expect(d.nextTurn).toMatchObject({ kind: "next", arrows: arrow("U", -1), token: 1 });
+  });
+
+  it("a turn that is neither the face's next step nor on its way is a slip to take back — never an arrow of no turn", () => {
+    const t = new SequenceTracker("U' D' z2 U R", S); // to the cube: U' D' D, then L
+    const p = feed(t, "D'"); // the D' before the U': made; and again: past it
+    expect(p.undo).toEqual([]);
+    const off = feed(t, "D'");
+    expect(formatAlg(off.undo)).toBe("D");
+    expect(t.nextTurn?.arrows.every((a) => a.quarters !== 0)).toBe(true);
   });
 });

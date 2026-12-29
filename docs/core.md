@@ -169,5 +169,6 @@ not been checked on one.)
 What the cube can't say, the tracker can't know: a slip made on L, D or B is
 taken back in state all the same, but leaves the cube held another way than
 the sequence goes on for; and written moves that are no turn to a 2x2 (R2 L2,
-R L': the cube turned over in the hands) are steps like any other — due in
-their turn, done when the cube has reported them.
+R L': the cube turned over in the hands) are steps like any other when made
+in their turn — the tracker follows states, so a move after them made first
+passes them by.

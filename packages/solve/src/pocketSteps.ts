@@ -12,7 +12,7 @@
  * was making is taken for it.
  */
 
-import { type Move, type State, applyMove, applyMoves, invert, isPocketSolved, parseAlg, pocketFacelets, pocketNormal, solvedState } from "@cubecore/core";
+import { type Move, type State, applyMove, applyMoves, formatAlg, invert, isPocketSolved, parseAlg, pocketFacelets, pocketNormal, solvedState } from "@cubecore/core";
 import { pocketGoalDone } from "./pocketGoals";
 
 export type PocketStepId = "side" | "orient" | "permute" | "last";
@@ -138,20 +138,62 @@ const turnsOf = (use: Pick<PocketAlgUse, "top" | "last">): number => use.top.len
  */
 export function pocketSolveWith(state: State, alg: string | readonly Move[], down?: readonly string[]): PocketAlgUse | null {
   const { moves, level } = levelled(alg);
+  const ends = endsOf(moves, level);
   let best: PocketAlgUse | null = null;
-  for (const hold of HOLDS) {
-    const held = applyMoves(state, hold);
-    if (down && !down.includes(sides(held)[D] ?? "")) continue;
-    for (const top of TOPS) {
-      const after = applyMoves(applyMoves(applyMoves(held, top), moves), level);
-      for (const last of TOPS) {
-        if (!isPocketSolved(applyMoves(after, last))) continue;
-        const use = { hold: [...hold], top: [...top], alg: [...moves], last: [...level, ...last] };
-        if (!best || turnsOf(use) < turnsOf(best) || (turnsOf(use) === turnsOf(best) && use.hold.length < best.hold.length)) best = use;
-      }
-    }
+  let turns = Infinity;
+  for (const [h, held] of heldOf(state).entries()) {
+    if (down && !down.includes(held.down ?? "")) continue;
+    const end = ends.get(held.facelets);
+    if (!end) continue;
+    const hold = HOLDS[h]!;
+    const n = end.top.length + end.last.length;
+    if (best && (n > turns || (n === turns && hold.length >= best.hold.length))) continue;
+    best = { hold: [...hold], top: [...end.top], alg: [...moves], last: [...level, ...end.last] };
+    turns = n;
   }
   return best;
+}
+
+/** A position in each of the 24 holds (in their order): its stickers, and the colour of the side that is down (null: not one colour). Kept for the position — its case's algorithms are all tried on it. */
+const helds = new WeakMap<State, { facelets: string; down: string | null }[]>();
+function heldOf(state: State): { facelets: string; down: string | null }[] {
+  let all = helds.get(state);
+  if (!all) {
+    all = HOLDS.map((hold) => {
+      const held = applyMoves(state, hold);
+      return { facelets: pocketFacelets(held), down: sides(held)[D] ?? null };
+    });
+    helds.set(state, all);
+  }
+  return all;
+}
+
+/**
+ * The positions an algorithm solves as it is held — every one, on a cube of
+ * any colours up — each with the turns of the top before it and after: the
+ * fewest (of equals, the first in the order they are tried). Worked out once
+ * for an algorithm: a position is then looked up in each hold, where trying
+ * the algorithm on it there took a thousand turns.
+ */
+const ends = new Map<string, Map<string, { top: readonly Move[]; last: readonly Move[] }>>();
+const ENDS_KEPT = 4000;
+function endsOf(moves: readonly Move[], level: readonly Move[]): Map<string, { top: readonly Move[]; last: readonly Move[] }> {
+  const name = formatAlg(moves);
+  let known = ends.get(name);
+  if (known) return known;
+  known = new Map();
+  for (const top of TOPS)
+    for (const last of TOPS) {
+      const undo = invert([...top, ...moves, ...level, ...last]);
+      for (const hold of HOLDS) {
+        const at = pocketFacelets(applyMoves(applyMoves(solvedState(), hold), undo));
+        const had = known.get(at);
+        if (!had || top.length + last.length < had.top.length + had.last.length) known.set(at, { top, last });
+      }
+    }
+  if (ends.size >= ENDS_KEPT) ends.clear();
+  ends.set(name, known);
+  return known;
 }
 
 /** How this algorithm makes the top one colour (as `pocketOrientedBy` has it), likewise — or null. */

@@ -218,3 +218,51 @@ describe("a case by the algorithm that does it", () => {
     expect(pocketOrientedBy(state, `${SUNE} R`)).toBe(false);
   });
 });
+
+describe("how an algorithm is done on a position, looked up", () => {
+  const HOLDS = ["", "x", "x2", "x'", "z", "z'"].flatMap((a) => ["", "y", "y2", "y'"].map((b) => parseAlg(`${a} ${b}`.trim())));
+  const TOPS = ["", "U", "U2", "U'"].map((t) => parseAlg(t));
+  const rotation = (m: { family: string }) => "xyz".includes(m.family);
+  /** Every hold, turn of the top and last turn tried in turn: what the lookup must give. */
+  function tried(state: ReturnType<typeof solvedState>, alg: string, down?: readonly string[]) {
+    const moves = parseAlg(alg);
+    const level = invert(moves.filter(rotation));
+    const count = (u: { top: unknown[]; last: { family: string }[] }) => u.top.length + u.last.filter((m) => !rotation(m)).length;
+    let best: { hold: unknown[]; top: unknown[]; alg: unknown[]; last: { family: string }[] } | null = null;
+    for (const hold of HOLDS) {
+      const held = applyMoves(state, hold);
+      const f = pocketFacelets(held);
+      const under = f.slice(12, 16) === f[12]!.repeat(4) ? f[12]! : "";
+      if (down && !down.includes(under)) continue;
+      for (const top of TOPS) {
+        const after = applyMoves(applyMoves(applyMoves(held, top), moves), level);
+        for (const last of TOPS) {
+          if (!isPocketSolved(applyMoves(after, last))) continue;
+          const use = { hold: [...hold], top: [...top], alg: [...moves], last: [...level, ...last] };
+          if (!best || count(use) < count(best) || (count(use) === count(best) && use.hold.length < best.hold.length)) best = use;
+        }
+      }
+    }
+    return best;
+  }
+
+  test("is what trying every hold and turn of the top gives: the same use, or none — algorithms that turn the cube too", () => {
+    const algs = [SUNE, ANTISUNE, "R U R' U' R' F R2 U' R' U' R U R' F'", "x R2 U' B2 U2 R2 U' R2", "y R U2 R' z U R' U'", "R2 F2 R2", "F R U R' U' F'", "z' U' R U L' U2 R' U' x"];
+    let seed = 99;
+    const random = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32);
+    const pick = <T,>(a: readonly T[]) => a[Math.floor(random() * a.length)]!;
+    let found = 0;
+    for (let i = 0; i < 600; i++) {
+      const alg = pick(algs);
+      // A position the algorithm solves, held some way with turns of the top around it — or, a time in four, one it doesn't.
+      const from = formatAlg(invert(parseAlg(alg)));
+      const noise = random() < 0.25 ? pick(["R", "F'", "R U"]) : "";
+      const state = applyMoves(solvedState(), `${pick(["", "x", "z2", "y'", "x' y"])} ${pick(["", "U", "U2", "U'"])} ${noise} ${from} ${pick(["", "U", "U2", "U'"])} ${pick(["", "y", "x2", "z'"])}`);
+      const down = random() < 0.4 ? [pick(["U", "D", "F", "B", "R", "L"]), pick(["U", "D", "F", "B", "R", "L"])] : undefined;
+      const use = pocketSolveWith(state, alg, down);
+      expect(use).toEqual(tried(state, alg, down) as typeof use);
+      if (use) found++;
+    }
+    expect(found).toBeGreaterThan(150);
+  });
+});

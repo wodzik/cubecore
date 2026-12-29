@@ -172,3 +172,11 @@ the sequence goes on for; and written moves that are no turn to a 2x2 (R2 L2,
 R L': the cube turned over in the hands) are steps like any other when made
 in their turn — the tracker follows states, so a move after them made first
 passes them by.
+
+A face turned by several steps of one axis run (U2 y U2, a 2x2's R2 L2,
+U D U') is followed step by step — where it is doesn't say which of them
+are made, so they are made in their turn: back where the run began, the
+steps made count for nothing (U2 U2 before the D of D U2 y U2 is the start
+again). Three such steps of one face, turned by quarters past a place the
+sequence was in before, can be read as that earlier place; a half turn
+reported as one move is not.

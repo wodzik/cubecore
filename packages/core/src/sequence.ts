@@ -94,9 +94,9 @@ interface AxisGroup {
   /** Quarter turns (mod 4) each face has to get, clockwise. */
   target: number[];
   /**
-   * The face is turned by more than one of the steps, a half turn among them
-   * (U2 y U2; a 2x2's R2 L2, both its R): on its way it can be any part of
-   * the way round, and where it is among its steps is told by the steps done.
+   * The face is turned by more than one of the steps (U2 y U2; a 2x2's
+   * R2 L2, both its R; U D U'): where it is among its steps is not told by
+   * how far round it is, but by the steps made — they are made in their turn.
    */
   again: boolean[];
 }
@@ -151,13 +151,11 @@ export class SequenceTracker {
       while (j < this.steps.length && sameAxis(this.steps[i].move, this.steps[j].move)) j++;
       const group: AxisGroup = { start: i, end: j, faces: [], target: [], again: [] };
       const steps: number[] = [];
-      const halves: boolean[] = [];
       for (let k = i; k < j; k++) {
         const { family, amount } = this.steps[k].move;
         let f = group.faces.indexOf(family);
         if (f < 0) f = group.faces.push(family) - 1;
         steps[f] = (steps[f] ?? 0) + 1;
-        halves[f] = halves[f] || amount === 2;
         group.target[f] = ((group.target[f] ?? 0) + amountQuarters(amount)) % 4;
         this.groupOf[k] = this.groups.length;
       }
@@ -271,8 +269,8 @@ export class SequenceTracker {
     for (let i = this.anchor; i < end; i++) {
       const step = this.steps[i].move;
       if (step.family !== undo[0].family || this.stepStatus(i) === "done") continue;
-      // The face's first step still to do. (Taken back and then made is no turn at all: that step is made, out of its
-      // order — a slip like any other, not its face the wrong way.)
+      // The face's first step still to do. (Never an arrow of no turn: taken back and then made would be one — a slip
+      // like any other then. A guard: a face's first step due, made, is read as on the path.)
       return (amountQuarters(undo[0].amount) + amountQuarters(step.amount)) % 4 === 0 ? null : i;
     }
     return null;

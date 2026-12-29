@@ -308,6 +308,16 @@ describe("a face turned by several moves: past them, out of their order", () => 
     expect(d.nextTurn).toMatchObject({ kind: "next", arrows: arrow("U", -1), token: 1 });
   });
 
+  it("which of its steps the face is on is kept from turn to turn: the nearest on from the steps made, not the last it could be", () => {
+    // One quarter into the first U2 (not: one back from both made).
+    const t = new SequenceTracker("D U2 y U2 R", S);
+    expect(feed(t, "U").tokens).toEqual(["current", "partial", "todo", "todo", "todo"]);
+    expect(t.nextTurn).toMatchObject({ kind: "finish", arrows: arrow("U", 1), token: 1 });
+    // The first made, a quarter into the second — with the D before them still to do.
+    expect(feed(t, "U U").tokens).toEqual(["current", "done", "todo", "partial", "todo"]);
+    expect(t.nextTurn).toMatchObject({ kind: "finish", arrows: arrow("U", 1), token: 3 });
+  });
+
   it("a turn that is neither the face's next step nor on its way is a slip to take back — never an arrow of no turn", () => {
     const t = new SequenceTracker("U' D' z2 U R", S); // to the cube: U' D' D, then L
     const p = feed(t, "D'"); // the D' before the U': made; and again: past it

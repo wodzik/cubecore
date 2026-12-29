@@ -202,6 +202,7 @@ import { pocketGoalDone, pocketGoalDistance, pocketGoalSolutions, pocketGoalCase
 pocketGoalDone(state, "layer", "U");                // the white layer is made, on whichever side
 pocketGoalDistance(state, "face", null);            // turns to the nearest face of any colour
 pocketGoalSolutions(state, "layer", "U", 5);        // up to 5 of the shortest ways, in R U F
+pocketGoalSolutions(state, "face", "U", 500, 2);    // the ways up to 2 turns longer too, shortest first (a longer side can leave a better case)
 pocketGoalCase("face", "U", 4);                     // a random position exactly 4 turns from a white face (null: none is)
 pocketGoalCounts("layer", "U");                     // positions per distance: [648, 3888, …] — 7 turns at most
 ```

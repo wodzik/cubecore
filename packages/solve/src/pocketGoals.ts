@@ -328,30 +328,40 @@ export function pocketGoalCounts(goal: PocketGoal, colour: PocketColour = null):
   return table(goal, tableColour(wanted(goal, colour))).counts;
 }
 
-/** The shortest ways to the goal, in R, U and F turns — up to `limit` of them. */
-export function pocketGoalSolutions(state: State, goal: PocketGoal, colour: PocketColour = null, limit = 1): Move[][] {
+/**
+ * The shortest ways to the goal, in R, U and F turns — up to `limit` of them.
+ * With `extra`, the ways up to that many turns longer too, shortest first: a
+ * longer first side can leave a better case. A way never turns one face twice
+ * running, and makes the goal at its last turn, not before.
+ */
+export function pocketGoalSolutions(state: State, goal: PocketGoal, colour: PocketColour = null, limit = 1, extra = 0): Move[][] {
   const { index, want, turnOf } = locate(state, wanted(goal, colour));
   const { distance } = table(goal, want);
   const { permMove, twistMove } = coords();
   const out: Move[][] = [];
   const path: number[] = [];
-  const walk = (at: number): void => {
+  /** `left` turns to go from `at`: every way that ends at the goal with exactly those. */
+  const walk = (at: number, left: number): void => {
     if (out.length >= limit) return;
-    if (distance[at] === 0) {
-      out.push(path.map((turn) => TURNS[turnOf[turn]]));
+    if (left === 0) {
+      if (distance[at] === 0) out.push(path.map((turn) => TURNS[turnOf[turn]]));
       return;
     }
+    if (distance[at] === 0) return; // made already: what goes on from here is no way to it
     const p = Math.floor(at / TWISTS);
     const t = at - p * TWISTS;
+    const before = path.length ? Math.floor(path[path.length - 1] / 3) : -1;
     for (let turn = 0; turn < TURNS.length && out.length < limit; turn++) {
+      if (Math.floor(turn / 3) === before) continue; // (the same face again is one turn of it)
       const next = permMove[turn * PERMS + p] * TWISTS + twistMove[turn * TWISTS + t];
-      if (distance[next] !== distance[at] - 1) continue;
+      if (distance[next] > left - 1) continue;
       path.push(turn);
-      walk(next);
+      walk(next, left - 1);
       path.pop();
     }
   };
-  walk(index);
+  const shortest = distance[index];
+  for (let length = shortest; length <= shortest + Math.max(0, extra) && out.length < limit; length++) walk(index, length);
   return out;
 }
 

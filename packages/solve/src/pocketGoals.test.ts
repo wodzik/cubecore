@@ -10,6 +10,21 @@ const GOALS: PocketGoal[] = ["face", "layer", "solved"];
 /** The cube held another way, and turned on its other faces: the same position to a 2x2. */
 const HELD = ["", "x", "y'", "z2 y", "x' z", "L", "B' D", "L2 x B"];
 
+/** How many sequences of up to `most` turns, no face twice running, make the goal at their last turn and not before. */
+function counted(state: State, goal: PocketGoal, colour: PocketColour, most: number): number {
+  let n = 0;
+  const go = (at: State, left: number, before: string): void => {
+    if (pocketGoalDone(at, goal, colour)) {
+      n++;
+      return;
+    }
+    if (left === 0) return;
+    for (const t of TURNS) if (t.family !== before) go(applyMove(at, t), left - 1, t.family);
+  };
+  go(state, most, "");
+  return n;
+}
+
 /** The distance by trying every sequence of turns, shortest first. */
 function searched(state: State, goal: PocketGoal, colour: PocketColour, limit: number): number {
   let layer = [state];
@@ -110,6 +125,39 @@ describe("2x2 goals", () => {
           }
         }
     expect(pocketGoalSolutions(solvedState(), "layer", "D", 3)).toEqual([[]]);
+  }, 60_000);
+
+  it("gives the ways a few turns longer too: every one of them, shortest first, each making the goal at its last turn only", () => {
+    const random = seededRandom(9);
+    const key = (w: readonly { family: string; amount: number }[]) => w.map((m) => `${m.family}${m.amount}`).join(" ");
+    for (const goal of ["face", "layer"] as const)
+      for (const colour of ["U", "L", null] as const)
+        for (let n = 0; n < 4; n++) {
+          const s = applyMoves(randomPocketState(random), HELD[n % HELD.length]);
+          const d = pocketGoalDistance(s, goal, colour);
+          const ways = pocketGoalSolutions(s, goal, colour, 100000, 2);
+          expect(new Set(ways.map(key)).size).toBe(ways.length);
+          expect(pocketGoalSolutions(s, goal, colour, 3, 2).map(key)).toEqual(ways.slice(0, 3).map(key)); // no more than asked for
+          expect(ways.map((w) => w.length)).toEqual([...ways.map((w) => w.length)].sort((a, b) => a - b));
+          // The shortest among them are the ones given without `extra`.
+          expect(ways.filter((w) => w.length === d).map(key)).toEqual(pocketGoalSolutions(s, goal, colour, 100000).map(key));
+          for (const way of ways) {
+            expect(way.length).toBeGreaterThanOrEqual(d);
+            expect(way.length).toBeLessThanOrEqual(d + 2);
+            expect(way.every((m, i) => "RUF".includes(m.family) && way[i - 1]?.family !== m.family)).toBe(true);
+            let at = s;
+            for (const [i, m] of way.entries()) {
+              expect(pocketGoalDone(at, goal, colour)).toBe(false);
+              at = applyMove(at, m);
+              if (i === way.length - 1) expect(pocketGoalDone(at, goal, colour)).toBe(true);
+            }
+          }
+          // Every such way: counted by trying all sequences (for the positions near enough to try).
+          if (d + 2 <= 5) expect(ways.length).toBe(counted(s, goal, colour, d + 2));
+        }
+    expect(pocketGoalSolutions(solvedState(), "layer", "D", 10, 2)).toEqual([[]]);
+    // (One turn off a layer: back is the only way within three — any other makes it before its last turn.)
+    expect(pocketGoalSolutions(applyMoves(solvedState(), "R"), "layer", "D", 3, 2).map(key)).toEqual(["R-1"]);
   }, 60_000);
 
   it("draws a case of the length asked for, or none", () => {

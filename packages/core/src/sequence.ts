@@ -43,6 +43,12 @@ export interface SequenceProgress {
   tokens: TokenStatus[];
   /** Moves that bring the cube back to the last matching point (empty when on track). */
   undo: Move[];
+  /**
+   * On a smart 2x2 (`pocket`): `undo` as the layers to turn where the cube's
+   * faces are at the last matching point — the letters the algorithm is
+   * written in from there, not the R, U and F the cube calls them.
+   */
+  undoHeld?: Move[];
   /** The slip is longer than `maxCorrection`: better to reset / solve and start over. */
   needsReset: boolean;
   /** The only slip is the move due turned the wrong way (or too far) — the right face, fix it with that face. */
@@ -105,16 +111,21 @@ export class SequenceTracker {
   private anchorGroup: { group: AxisGroup; got: number[] } | null = null;
   private offPath: Move[] = []; // moves since the last matching point
   private readonly maxCorrection: number;
+  private readonly pocket: boolean;
+  /** How the cube is held once the whole sequence is done. */
+  private readonly endFrame: Frame;
 
   constructor(target: string | readonly Move[], start: State, options: SequenceOptions = {}) {
     this.written = typeof target === "string" ? parseAlg(target) : [...target];
     this.maxCorrection = options.maxCorrection ?? 25;
+    this.pocket = options.pocket ?? false;
     const grip = new OrientationTracker(options.frame, { pocket: options.pocket });
     this.frames = [];
     this.steps = this.written.flatMap((m, token) => {
       this.frames.push(grip.frame);
       return grip.push(m).map((move) => ({ move, token }));
     });
+    this.endFrame = grip.frame;
     this.path = [new Uint8Array(start)];
     for (const s of this.steps) this.path.push(applyMove(this.path[this.path.length - 1], s.move));
     this.cur = new Uint8Array(start);
@@ -169,7 +180,14 @@ export class SequenceTracker {
       if (st.some((x) => x !== "todo")) return "partial"; // half of an R2, R2 L2 started either way, M half done
       return idx[0] === done ? "current" : "todo";
     });
-    return { done, total, partial, tokens, undo, needsReset: undo.length > this.maxCorrection, wrongWay: ww !== null, complete: done === total && !this.offPath.length };
+    const progress: SequenceProgress = { done, total, partial, tokens, undo, needsReset: undo.length > this.maxCorrection, wrongWay: ww !== null, complete: done === total && !this.offPath.length };
+    if (this.pocket) {
+      // Where the cube's own faces are before the step due (inside a move of several steps: before the move).
+      const held = done < total ? this.frames[this.steps[done].token] : this.endFrame;
+      const where = (cube: Move["family"]) => (Object.keys(held.face) as (keyof Frame["face"])[]).find((h) => held.face[h] === cube) ?? cube;
+      progress.undoHeld = undo.map((m) => ({ ...m, family: where(m.family) as Move["family"] }));
+    }
+    return progress;
   }
 
   /** A step at the anchor: done, part way (half of a half turn), or not started. */

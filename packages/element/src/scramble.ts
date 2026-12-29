@@ -83,7 +83,7 @@ export class CubeScramble extends CubeSequenceElement {
   }
 
   protected startTracking(start: State): void {
-    this.tracker = new SequenceTracker(this.moves, start, { frame: this.startFrame });
+    this.tracker = new SequenceTracker(this.moves, start, { frame: this.startFrame, pocket: this.asPocket });
   }
 
   protected track(move: Move): SequenceProgress {

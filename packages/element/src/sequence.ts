@@ -133,6 +133,8 @@ export abstract class CubeSequenceElement extends ElementBase {
   private _player: ArrowTarget | null = null;
   /** How the cube is held when the sequence starts (see `frame`). */
   protected startFrame: Frame = IDENTITY_FRAME;
+  /** The cube is a smart 2x2 (see `pocket`). */
+  protected asPocket = false;
 
   static observedAttributes = ["arrows", "player", "arrow-shape", "undo-display"];
 
@@ -202,6 +204,20 @@ export abstract class CubeSequenceElement extends ElementBase {
   }
   set frame(f: Frame | null) {
     this.startFrame = f ?? IDENTITY_FRAME;
+    this.reset();
+  }
+
+  /**
+   * The cube is a smart 2x2: it reports R, U and F only, so a sequence written
+   * with L, D or B is followed by the turns it comes as (core's
+   * `SequenceOptions.pocket`). Setting it starts again.
+   */
+  get pocket(): boolean {
+    return this.asPocket;
+  }
+  set pocket(on: boolean) {
+    if (this.asPocket === !!on) return;
+    this.asPocket = !!on;
     this.reset();
   }
 
@@ -296,7 +312,7 @@ export abstract class CubeSequenceElement extends ElementBase {
     const label = this.root.querySelector(".undo-label");
     if (label) label.textContent = this.messagesBase.undo;
     const undoMoves = this.root.querySelector(".undo-moves");
-    if (undoMoves) undoMoves.innerHTML = showUndo ? p!.undo.map((m) => `<span class="move" part="undo-move">${formatMove(m)}</span>`).join(" ") : "";
+    if (undoMoves) undoMoves.innerHTML = showUndo ? (p!.undoHeld ?? p!.undo).map((m) => `<span class="move" part="undo-move">${formatMove(m)}</span>`).join(" ") : "";
     const message = this.root.querySelector(".message");
     if (message) {
       const text = p?.needsReset ? this.messagesBase.reset : p?.complete && this.messagesBase.complete ? this.messagesBase.complete : this.extraMessage();

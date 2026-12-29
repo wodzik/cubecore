@@ -165,3 +165,26 @@ describe("following an algorithm on a smart 2x2", () => {
     expect(t.nextTurn?.arrows).toEqual([turnArrow({ family: "U", amount: 1 })]);
   });
 });
+
+describe("a slip on a smart 2x2", () => {
+  it("is taken back by the layers as the algorithm is written from there, not as the cube calls them", () => {
+    const t = new SequenceTracker("L U F", S, { pocket: true });
+    feed(t, "R"); // the L
+    const p = feed(t, "U"); // to the cube its U — in the hands, as the L left it, the front
+    expect(formatAlg(p.undo)).toBe("U'");
+    expect(formatAlg(p.undoHeld!)).toBe("F'");
+    expect(feed(t, "U'").undoHeld).toEqual([]);
+    expect(feed(t, "F").tokens).toEqual(["done", "done", "current"]); // the U as written: the cube's F
+  });
+
+  it("is in the cube's own letters before anything moved it, and not given for another cube", () => {
+    expect(formatAlg(feed(new SequenceTracker("L U F", S, { pocket: true }), "F").undoHeld!)).toBe("F'");
+    expect(feed(new SequenceTracker("L U F", S), "F").undoHeld).toBeUndefined();
+  });
+
+  it("after the last move: as the cube is then held", () => {
+    const t = new SequenceTracker("L", S, { pocket: true });
+    feed(t, "R");
+    expect(formatAlg(feed(t, "F").undoHeld!)).toBe("D'");
+  });
+});

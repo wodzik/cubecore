@@ -1,9 +1,11 @@
 /**
  * Steps of a 2x2 solve as goals with exact distances: a face (Ortega's first
- * step), a layer (CLL's and EG's) and the whole cube. A face is four stickers
- * of one colour on one side of the cube; a layer is a face whose four corners
- * also agree around its sides. Neither says which side: a 2x2 has no centres,
- * so a face is made wherever it is made.
+ * step), a layer (CLL's and EG's), a layer with a corner twisted (TCLL's) and
+ * the whole cube. A face is four stickers of one colour on one side of the
+ * cube; a layer is a face whose four corners also agree around its sides; a
+ * twisted layer is a layer but for one of its corners, which is in its place
+ * turned a third either way (its colour: the other three's). None says which
+ * side: a 2x2 has no centres, so a face is made wherever it is made.
  *
  * Every 2x2 position (3 674 160, the DBL corner at home) has a number: the
  * arrangement of the other seven corners × their twists. A goal's table holds
@@ -34,8 +36,8 @@ import {
   view,
 } from "@cubecore/core";
 
-/** What is to be made: one face, one layer, or the whole cube. */
-export type PocketGoal = "face" | "layer" | "solved";
+/** What is to be made: one face, one layer, the whole cube, or one layer with a corner of it twisted in its place. */
+export type PocketGoal = "face" | "layer" | "solved" | "twisted";
 /** The colour a face or layer is made in — the colour of that face of a solved cube — or null: any. */
 export type PocketColour = Face | null;
 
@@ -64,11 +66,47 @@ const FACE_STICKERS: readonly { on: number[]; sides: [number, number][] }[] = FA
   return { on, sides: [...bySide.values()].map((p) => [p[0], p[1]] as [number, number]) };
 });
 
-const GOALS: readonly PocketGoal[] = ["face", "layer", "solved"];
+const GOALS: readonly PocketGoal[] = ["face", "layer", "solved", "twisted"];
 const ANY = -1;
 /** The corner stickers, face by face (4 each), then per face the 4 pairs of side stickers a layer has alike (8). */
 const ON = new Uint8Array(FACE_STICKERS.flatMap((f) => f.on));
 const SIDES = new Uint8Array(FACE_STICKERS.flatMap((f) => f.sides.flat()));
+/**
+ * Per face and each of its corners as the twisted one (8 numbers): the corner's sticker on the face and its two side
+ * stickers, each side sticker's neighbour on its side (of the corner beside it), and the face's stickers of the
+ * other three corners; then (4) the two pairs of side stickers those three have alike.
+ */
+const TWISTED = new Uint8Array(
+  FACE_STICKERS.flatMap((f, face) =>
+    f.on.flatMap((on) => {
+      const corner = CORNER_FACELETS.find((c) => c.includes(on))!;
+      const own = corner.filter((i) => i !== on);
+      const beside = own.map((i) => f.sides.find((pair) => pair.includes(i))!.find((j) => j !== i)!);
+      const rest = f.sides.filter((pair) => !pair.some((i) => corner.includes(i)));
+      if (own.length !== 2 || rest.length !== 2) throw new Error(`2x2 goals: face ${face}`);
+      return [on, ...own, ...beside, ...f.on.filter((i) => i !== on), ...rest.flat()];
+    }),
+  ),
+);
+const TWISTED_ROW = 12;
+
+/** Is a layer of colour `want` (or ANY) made but for one corner, twisted in its place? */
+function twistedMade(col: Uint8Array, want: number): boolean {
+  for (let at = 0; at < TWISTED.length; at += TWISTED_ROW) {
+    const c = col[TWISTED[at + 5]];
+    if (want !== ANY && c !== want) continue;
+    if (col[TWISTED[at + 6]] !== c || col[TWISTED[at + 7]] !== c) continue;
+    if (col[TWISTED[at + 8]] !== col[TWISTED[at + 9]] || col[TWISTED[at + 10]] !== col[TWISTED[at + 11]]) continue;
+    // The corner's own colours are the layer's and its two neighbours' sides': untwisted they read (c, a, b).
+    const on = col[TWISTED[at]];
+    const first = col[TWISTED[at + 1]];
+    const second = col[TWISTED[at + 2]];
+    const a = col[TWISTED[at + 3]];
+    const b = col[TWISTED[at + 4]];
+    if ((on === a && first === b && second === c) || (on === b && first === c && second === a)) return true;
+  }
+  return false;
+}
 
 /**
  * Is the goal made on a cube whose sticker at place i has colour col[i]?
@@ -76,6 +114,7 @@ const SIDES = new Uint8Array(FACE_STICKERS.flatMap((f) => f.sides.flat()));
  * array only: it runs 3.7 million times a table.)
  */
 function made(col: Uint8Array, goal: number, want: number): boolean {
+  if (goal === 3) return twistedMade(col, want);
   for (let f = 0; f < 6; f++) {
     const c = col[ON[f * 4]];
     const uniform = col[ON[f * 4 + 1]] === c && col[ON[f * 4 + 2]] === c && col[ON[f * 4 + 3]] === c;
@@ -244,7 +283,7 @@ interface Table {
   counts: number[];
 }
 const tables = new Map<string, Table>();
-/** Tables kept (3.7 MB each): every one there is — a face and a layer in any colour and in two, and the whole cube. */
+/** Tables kept (3.7 MB each): the seven of a face and a layer in any colour and in two and the whole cube, or as many with a twisted layer's among them (the one asked for longest ago goes). */
 const TABLES_KEPT = 7;
 
 /** The positions where the goal is made: distance 0, queued. Returns how many. */

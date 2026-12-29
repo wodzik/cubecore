@@ -192,9 +192,10 @@ No worker needed: the first call lists the positions within 6 turns of solved
 
 ### Steps of a 2x2 solve
 
-A face (Ortega's first step), a layer (CLL's and EG's) and the whole cube as
-goals with exact distances — in a colour, or in any (`null`). A 2x2 has no
-centres, so a face is made wherever it is made.
+A face (Ortega's first step), a layer (CLL's and EG's), a layer with one
+corner twisted in its place (TCLL's: `"twisted"`, its colour the other three
+corners') and the whole cube as goals with exact distances — in a colour, or
+in any (`null`). A 2x2 has no centres, so a face is made wherever it is made.
 
 ```ts
 import { pocketGoalDone, pocketGoalDistance, pocketGoalSolutions, pocketGoalCase, pocketGoalCounts } from "@wodzik/cubecore/solve";
@@ -205,13 +206,15 @@ pocketGoalSolutions(state, "layer", "U", 5);        // up to 5 of the shortest w
 pocketGoalSolutions(state, "face", "U", 500, 2);    // the ways up to 2 turns longer too, shortest first (a longer side can leave a better case)
 pocketGoalCase("face", "U", 4);                     // a random position exactly 4 turns from a white face (null: none is)
 pocketGoalCounts("layer", "U");                     // positions per distance: [648, 3888, …] — 7 turns at most
+pocketGoalSolutions(state, "twisted", "U", 5);      // to a white layer with a corner twisted either way (TCLL's first step)
 ```
 
 A colour is the colour of that face of a solved cube (`"U"`: white on the
 standard scheme). The first call for a goal and colour makes its table (3.7
-million positions, about 0.2 s, 3.7 MB). There are seven tables at most: a
-face and a layer in any colour and in two — every other colour is one of the
-two with the cube held another way — and the whole cube.
+million positions, about 0.2 s, 3.7 MB). A face, a layer and a twisted layer
+have three tables each — in any colour and in two: every other colour is one
+of the two with the cube held another way — and the whole cube one; seven
+are kept at a time, the one asked for longest ago making room.
 
 A cube with a corner twisted in place is not a position: these throw.
 

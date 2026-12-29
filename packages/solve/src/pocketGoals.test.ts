@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { type State, FRAMES, applyMove, applyMoves, fromCubies, isPocketSolved, parseAlg, pocketFacelets, solvedState } from "@cubecore/core";
+import { type State, CORNER_FACELETS, FACES, FRAMES, applyMove, applyMoves, colorOf, fromCubies, isPocketSolved, parseAlg, pocketFacelets, solvedState, toCubies } from "@cubecore/core";
 import { randomPocketState, solvePocket } from "./pocket";
 import { type PocketColour, type PocketGoal, pocketGoalCase, pocketGoalCounts, pocketGoalDistance, pocketGoalDone, pocketGoalSolutions } from "./pocketGoals";
 import { seededRandom } from "./protocol";
@@ -203,4 +203,84 @@ describe("2x2 goals", () => {
     }
     expect(performance.now() - start).toBeLessThan(150);
   }, 60_000);
+
+  describe("a layer with a corner twisted", () => {
+    /** By the definition: some corner turned a third in its place gives a layer of the colour, that corner one of its four. */
+    function untwisted(state: State, colour: PocketColour): boolean {
+      const c = toCubies(state)!;
+      for (let corner = 0; corner < 8; corner++)
+        for (const turn of [1, 2]) {
+          const s = fromCubies({ ...c, co: c.co.map((t, i) => (i === corner ? (t + turn) % 3 : t)) });
+          for (const of of colour ? [colour] : FACES)
+            if (pocketGoalDone(s, "layer", of) && CORNER_FACELETS[corner].some((i) => FACES[colorOf(s[i])] === of)) return true;
+        }
+      return false;
+    }
+
+    it("is known wherever it is made, in the colour of its three corners that are right", () => {
+      // What a TCLL algorithm solves: the bottom layer but for a corner (Hammer 1 of TCLL+, of TCLL−).
+      for (const alg of ["R' F R F' R' F R F'", "F R' F' R F R' F' R"]) {
+        const at = applyMoves(solvedState(), parseAlg(alg).reverse().map((m) => ({ ...m, amount: -m.amount as typeof m.amount })));
+        for (const hold of HELD.filter((h) => !/[LBD]/.test(h))) {
+          const s = applyMoves(at, hold);
+          expect(pocketGoalDone(s, "twisted"), hold).toBe(true);
+          expect(pocketGoalDone(s, "twisted", "D"), hold).toBe(true);
+          // (These two leave the corner's other layers one corner short as well: what is twisted in other colours is the definition's to say, below.)
+          expect(pocketGoalDone(s, "twisted", "U"), hold).toBe(false);
+          expect(pocketGoalDone(s, "layer"), hold).toBe(false);
+          expect(pocketGoalDistance(s, "twisted", "D")).toBe(0);
+        }
+      }
+      // A layer whole is not one twisted; nor is a face with its layer not made.
+      for (const alg of ["", "U", "R U R' U R U2 R'", "R2 F2 R2"]) expect(pocketGoalDone(applyMoves(solvedState(), alg), "twisted"), alg).toBe(false);
+    });
+
+    it("is what the definition says, on positions near one and far", () => {
+      const random = seededRandom(31);
+      let made = 0;
+      for (let n = 0; n < 400; n++) {
+        // (Near: a twisted layer and a few turns of it — random positions hardly ever have one.)
+        const from = n % 2 ? randomPocketState(random) : applyMoves(pocketGoalCase("twisted", null, 0, random)!, TURNS.slice(0, n % 3).map(() => TURNS[Math.floor(random() * 9)]));
+        for (const colour of COLOURS) {
+          const is = pocketGoalDone(from, "twisted", colour);
+          expect(is, `${pocketFacelets(from)} ${colour}`).toBe(untwisted(from, colour));
+          if (is) made++;
+        }
+      }
+      expect(made).toBeGreaterThan(200);
+    }, 60_000);
+
+    it("counts every position once: 5184 with it made in a colour, every colour as hard as another", () => {
+      for (const colour of COLOURS) {
+        const counts = pocketGoalCounts("twisted", colour);
+        expect(counts.reduce((a, b) => a + b, 0), `${colour}`).toBe(3674160);
+        // 4 corners × 2 twists × the other layer's 24 arrangements × 27 twists.
+        if (colour) expect(counts[0]).toBe(5184);
+        if (colour) expect(counts).toEqual(pocketGoalCounts("twisted", "U"));
+      }
+    }, 60_000);
+
+    it("measures as trying every sequence does, any colour the nearest, and gives the ways to it", () => {
+      const random = seededRandom(17);
+      const states = Array.from({ length: 8 }, (_, n) => applyMoves(randomPocketState(random), HELD[n % HELD.length]));
+      const key = (w: readonly { family: string; amount: number }[]) => w.map((m) => `${m.family}${m.amount}`).join(" ");
+      for (const s of states) {
+        let nearest = 99;
+        for (const colour of [null, "U", "L", "F", "D", "R", "B"] as const) {
+          const d = pocketGoalDistance(s, "twisted", colour);
+          if (colour) nearest = Math.min(nearest, d);
+          if (colour === null || colour === "U" || colour === "L") expect(d, `${colour}`).toBe(searched(s, "twisted", colour, 7));
+          const ways = pocketGoalSolutions(s, "twisted", colour, Infinity, 1);
+          expect(ways.length).toBe(counted(s, "twisted", colour, d + 1));
+          expect(new Set(ways.map(key)).size).toBe(ways.length);
+          for (const way of ways) {
+            expect(way.length === d || way.length === d + 1).toBe(true);
+            expect(pocketGoalDone(applyMoves(s, way), "twisted", colour)).toBe(true);
+            expect(way.slice(0, -1).some((_, k) => pocketGoalDone(applyMoves(s, way.slice(0, k + 1)), "twisted", colour))).toBe(false);
+          }
+        }
+        expect(pocketGoalDistance(s, "twisted")).toBe(nearest);
+      }
+    }, 120_000);
+  });
 });

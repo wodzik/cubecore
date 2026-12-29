@@ -6,7 +6,10 @@
  *   await solver.warmUp([STAGES.xcross("FR")]);                       // optional: build early
  *   const { moves } = await solver.stageScramble({ stage: STAGES.cross(), length: 6, frame: frameFor("U"), from: cube.state });
  *
- * Requests are answered in order; call `terminate()` when done.
+ * Requests are answered in order; call `terminate()` when done. If the worker
+ * can't start or breaks (its script not loaded, an error nothing caught), the
+ * requests waiting are rejected, and so is every later one — none is left
+ * waiting for an answer that can't come.
  */
 
 import type { Frame, Move, State } from "@cubecore/core";
@@ -44,8 +47,18 @@ export function solverClient(worker: Worker): SolverClient {
     if (e.data.ok) p.resolve(e.data.value);
     else p.reject(new Error(e.data.error));
   };
+  // Once set, the worker answers nothing more: what waits is rejected, and whatever is asked later.
+  let gone: Error | null = null;
+  const fail = (error: Error) => {
+    gone ??= error;
+    for (const p of pending.values()) p.reject(gone);
+    pending.clear();
+  };
+  worker.onerror = (e: ErrorEvent) => fail(new Error(`Solver worker failed${e?.message ? `: ${e.message}` : ""}`));
+  worker.onmessageerror = () => fail(new Error("Solver worker failed: an answer that can't be read"));
   const call = <T>(request: Request): Promise<T> =>
     new Promise<T>((resolve, reject) => {
+      if (gone) return reject(gone);
       const id = nextId++;
       pending.set(id, { resolve: resolve as (v: unknown) => void, reject });
       worker.postMessage({ id, request } satisfies Envelope);
@@ -61,8 +74,7 @@ export function solverClient(worker: Worker): SolverClient {
     stageDistance: (stage, state, o = {}) => call({ op: "stageDistance", stage, state, frameId: o.frame?.id }),
     terminate: () => {
       worker.terminate();
-      for (const p of pending.values()) p.reject(new Error("Solver worker terminated"));
-      pending.clear();
+      fail(new Error("Solver worker terminated"));
     },
   };
 }

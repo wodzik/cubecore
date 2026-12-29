@@ -3,6 +3,9 @@
  *
  *   const analyzer = createAnalyzerWorker();
  *   const a = await analyzer.analyze(scramble, { f2l: "algorithms", known: myCases });
+ *
+ * If the worker can't start or breaks, the requests waiting are rejected, and
+ * so is every later one.
  */
 
 import type { State } from "@cubecore/core";
@@ -26,8 +29,18 @@ export function analyzerClient(worker: Worker): AnalyzerClient {
     if (e.data.ok) p.resolve(e.data.value!);
     else p.reject(new Error(e.data.error));
   };
+  // Once set, the worker answers nothing more: what waits is rejected, and whatever is asked later.
+  let gone: Error | null = null;
+  const fail = (error: Error) => {
+    gone ??= error;
+    for (const p of pending.values()) p.reject(gone);
+    pending.clear();
+  };
+  worker.onerror = (e: ErrorEvent) => fail(new Error(`Analyzer worker failed${e?.message ? `: ${e.message}` : ""}`));
+  worker.onmessageerror = () => fail(new Error("Analyzer worker failed: an answer that can't be read"));
   const call = <T>(method: "cfop" | "roux" | "zz", scramble: string | State, options: { known?: Iterable<string> } & Record<string, unknown>): Promise<T> =>
     new Promise<T>((resolve, reject) => {
+      if (gone) return reject(gone);
       const id = nextId++;
       pending.set(id, { resolve: resolve as (v: never) => void, reject });
       const { known, ...rest } = options;
@@ -39,8 +52,7 @@ export function analyzerClient(worker: Worker): AnalyzerClient {
     analyzeZZ: (scramble, options = {}) => call<ZZAnalysisResult>("zz", scramble, options as never),
     terminate: () => {
       worker.terminate();
-      for (const p of pending.values()) p.reject(new Error("Analyzer worker terminated"));
-      pending.clear();
+      fail(new Error("Analyzer worker terminated"));
     },
   };
 }

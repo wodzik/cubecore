@@ -129,3 +129,39 @@ describe("following a scramble", () => {
     expect(p.undo.length).toBe(1);
   });
 });
+
+describe("following an algorithm on a smart 2x2", () => {
+  it("is followed in the turns the cube reports, each one a written move's", () => {
+    const t = new SequenceTracker("R U' L' U R' U' L", S, { pocket: true });
+    expect(formatAlg(t.steps.map((s) => s.move))).toBe("R U' R' F R' F' R");
+    expect(t.steps.map((s) => s.token)).toEqual([0, 1, 2, 3, 4, 5, 6]);
+    let p = feed(t, "R U' R'"); // the L' is the cube's R'
+    expect(p.undo).toEqual([]);
+    expect(p.tokens).toEqual(["done", "done", "done", "current", "todo", "todo", "todo"]);
+    p = feed(t, "U"); // the U as written — to the cube, as it now stands, not the turn due
+    expect(p.undo.length).toBe(1);
+    p = feed(t, "U' F R' F' R");
+    expect(p.complete).toBe(true);
+  });
+
+  it("without the option the same turns are a slip", () => {
+    const t = new SequenceTracker("R U' L' U R' U' L", S);
+    expect(feed(t, "R U' R'").undo.length).toBe(1);
+  });
+
+  it("a rotation written first is where the cube's layers are from then on", () => {
+    const t = new SequenceTracker("y2 L' U' L U' L' U2 L", S, { pocket: true });
+    // (y2: the L is the cube's own R — as written from there.)
+    expect(formatAlg(t.steps.map((s) => s.move))).toBe("R' U' R U' R' U2 R");
+    expect(feed(t, "R' U' R U' R' U U R").complete).toBe(true);
+    expect(t.progress.tokens[0]).toBe("done");
+  });
+
+  it("the next turn's arrow is on the layer written, where the cube's own faces then are", () => {
+    const t = new SequenceTracker("L F", S, { pocket: true });
+    expect(t.nextTurn?.arrows).toEqual([turnArrow({ family: "L", amount: 1 })]);
+    feed(t, "R");
+    // Held on as the L left it: the front is the cube's own top.
+    expect(t.nextTurn?.arrows).toEqual([turnArrow({ family: "U", amount: 1 })]);
+  });
+});

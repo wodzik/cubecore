@@ -149,3 +149,16 @@ const s = pocketFromFacelets("UUUURRRRFFFFDDDDLLLLBBBB")!; // 24 letters, U R F 
 isPocketSolved(applyMoves(s, "x y"));                       // true: solved however it is turned
 statesEqual(pocketNormal(applyMoves(s, "L")), pocketNormal(applyMoves(s, "R"))); // true: no centres, L is R rolled over
 ```
+
+A smart 2x2 reads its turns from the corner that never moves to it (DBL), so
+it reports R, U and F only: an L comes as R, and the turns after it as the
+cube then stands. `{ pocket: true }` gives an algorithm in those turns —
+`toFaceTurns(alg, frame, { pocket: true })`, `new OrientationTracker(frame, { pocket: true })`
+— and follows one by them: `new SequenceTracker(alg, start, { pocket: true })`.
+
+```ts
+formatAlg(toFaceTurns("R U' L' U R' U' L", IDENTITY_FRAME, { pocket: true }).moves); // "R U' R' F R' F' R"
+```
+
+(How real 2x2 cubes report an L is taken from their having no centres; it has
+not been checked on one.)

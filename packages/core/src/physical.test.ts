@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { FRAMES, IDENTITY_FRAME, MoveCollapser, OrientationTracker, applyMoves, collapseMoves, formatAlg, parseAlg, solvedState, statesEqual, toFaceTurns, view } from "./index";
+import { FRAMES, IDENTITY_FRAME, MoveCollapser, OrientationTracker, applyMoves, pocketEqual, pocketNormal, pocketState, collapseMoves, formatAlg, parseAlg, solvedState, statesEqual, toFaceTurns, view } from "./index";
 
 const S = solvedState();
 
@@ -89,5 +89,54 @@ describe("move log (smart cube → written moves)", () => {
     // Without times everything counts as together; with times R2 … L2 a second apart stay two moves.
     expect(formatAlg(collapseMoves(parseAlg("R R L' L'")))).toBe("M2");
     expect(formatAlg(collapseMoves(parseAlg("R R L' L'"), [0, 50, 1000, 1050]))).toBe("R2 L2");
+  });
+});
+
+describe("the turns a smart 2x2 reports", () => {
+  const pocket = { pocket: true };
+  const reported = (alg: string) => formatAlg(toFaceTurns(alg, IDENTITY_FRAME, pocket).moves);
+
+  it("reports L, D and B as R, U and F the same way, and the turns after as the cube then stands", () => {
+    expect(reported("L")).toBe("R");
+    expect(reported("D'")).toBe("U'");
+    expect(reported("B2")).toBe("F2");
+    expect(reported("R U' L' U R' U' L")).toBe("R U' R' F R' F' R");
+    expect(reported("B U B'")).toBe("F R F'");
+    // R, U and F alone: as written.
+    expect(reported("R U R' U' R' F R2 U' R' U' R U R' F'")).toBe("R U R' U' R' F R2 U' R' U' R U R' F'");
+  });
+
+  it("takes rotations and wide turns as any smart cube does, then its own layers", () => {
+    expect(reported("x L")).toBe("R"); // x: nothing to report; the L after it is the cube's own L still
+    expect(reported("y R U R'")).toBe("F R F'");
+    expect(reported("r")).toBe("R"); // both layers at once are the whole cube turned on a 2x2 and R back… the one layer it reads
+    expect(toFaceTurns("r", IDENTITY_FRAME, pocket).frame).toBe(IDENTITY_FRAME);
+  });
+
+  it("is the same position as the turns written, whichever way that leaves the cube — one turn reported for each", () => {
+    let seed = 7;
+    const random = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32);
+    const pick = <T,>(xs: readonly T[]) => xs[Math.floor(random() * xs.length)]!;
+    for (let n = 0; n < 300; n++) {
+      const alg = Array.from({ length: 1 + Math.floor(random() * 14) }, () => pick(["R", "U", "F", "L", "D", "B", "x", "y", "z", "r", "u", "f", "l", "d", "b"]) + pick(["", "'", "2"])).join(" ");
+      const start = FRAMES[Math.floor(random() * FRAMES.length)]!;
+      const from = applyMoves(solvedState(), "R U2 F' R2 U' F R' U F2");
+      const written = toFaceTurns(alg, start).moves;
+      const told = toFaceTurns(alg, start, pocket);
+      expect(told.moves.length).toBe(written.length);
+      expect(told.moves.map((m) => m.amount)).toEqual(written.map((m) => m.amount));
+      expect(told.moves.every((m) => "RUF".includes(m.family))).toBe(true);
+      // The corner the cube reads from never moves to it: its position needs no turning to compare.
+      expect(pocketEqual(pocketNormal(applyMoves(from, written)), pocketState(applyMoves(from, told.moves)))).toBe(true);
+    }
+  });
+
+  it("follows move by move, holding on as each L, D or B leaves the cube", () => {
+    const t = new OrientationTracker(IDENTITY_FRAME, pocket);
+    expect(formatAlg(t.push("L"))).toBe("R");
+    expect(t.frame.face.F).toBe("U"); // the cube's own top is now in front
+    expect(formatAlg(t.push("F"))).toBe("U");
+    expect(formatAlg(t.push("L'"))).toBe("R'");
+    expect(t.frame).toBe(IDENTITY_FRAME);
   });
 });

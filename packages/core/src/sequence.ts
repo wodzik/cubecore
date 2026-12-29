@@ -75,6 +75,8 @@ export interface SequenceOptions {
    * next one is written for the cube as now held.
    */
   frame?: Frame;
+  /** The cube is a smart 2x2: the steps are the turns it reports — R, U and F only (physical.ts ReportOptions). */
+  pocket?: boolean;
 }
 
 /** Consecutive steps on one axis (R2 L2, U D'): they commute, so they're done in any order, each face any part of the way. */
@@ -107,7 +109,7 @@ export class SequenceTracker {
   constructor(target: string | readonly Move[], start: State, options: SequenceOptions = {}) {
     this.written = typeof target === "string" ? parseAlg(target) : [...target];
     this.maxCorrection = options.maxCorrection ?? 25;
-    const grip = new OrientationTracker(options.frame);
+    const grip = new OrientationTracker(options.frame, { pocket: options.pocket });
     this.frames = [];
     this.steps = this.written.flatMap((m, token) => {
       this.frames.push(grip.frame);

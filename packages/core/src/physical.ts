@@ -62,6 +62,20 @@ export function decompose(move: Move): { turns: Move[]; rotation: { axis: Axis; 
   return { turns: others.map((l) => faceTurn(def.axis, l, -q)).filter((m): m is Move => m !== null), rotation: { axis: def.axis, quarters: q } };
 }
 
+export interface ReportOptions {
+  /**
+   * A smart 2x2: it has no centres, and reads its turns from the corner that
+   * never moves to it (DBL). It reports R, U and F only: a turn of L, D or B
+   * comes as R, U or F the same way, and the turns after it as the cube then
+   * stands — R U' L' U R' U' L is reported as R U' R' F R' F' R.
+   * `frame` is then where the cube's own faces are, as it reads them.
+   */
+  pocket?: boolean;
+}
+
+/** A 2x2's layers with its DBL corner in them → the face it reports turned instead. */
+const POCKET_KEPT: Partial<Record<Face, MoveFamily>> = { L: "R", D: "U", B: "F" };
+
 /**
  * Follows an algorithm move by move: which physical face each turn is, and how
  * the cube is held afterwards. Feed it the moves of what you ask the solver to
@@ -69,9 +83,11 @@ export function decompose(move: Move): { turns: Move[]; rotation: { axis: Axis; 
  */
 export class OrientationTracker {
   private m: Mat3;
+  private readonly pocket: boolean;
 
-  constructor(start: Frame = IDENTITY_FRAME) {
+  constructor(start: Frame = IDENTITY_FRAME, options: ReportOptions = {}) {
     this.m = start.matrix;
+    this.pocket = options.pocket ?? false;
   }
 
   /** How the cube is held: `frame.face.U` is the physical face (centre) now on top, etc. */
@@ -93,7 +109,14 @@ export class OrientationTracker {
       for (const t of turns) {
         // Holder-view face → the physical face in that position (same turning direction: rotations are proper).
         const physical = faceOfNormal(apply(this.m, FACE_NORMAL[t.family as Face]));
-        out.push({ family: physical as MoveFamily, amount: t.amount });
+        const kept = this.pocket ? POCKET_KEPT[physical] : undefined;
+        if (!kept) {
+          out.push({ family: physical as MoveFamily, amount: t.amount });
+          continue;
+        }
+        // A 2x2's L, D or B: the layer its DBL corner is in — to the cube the other one turned (the same way), and it is held on as that layer went.
+        out.push({ family: kept, amount: t.amount });
+        this.m = multiply(this.m, transpose(rotationMatrix(FAMILY[t.family].axis, quartersOf(t))));
       }
       // Turning the cube by R (holder's view) moves the body: body = M · R⁻¹ · view.
       if (rotation) this.m = multiply(this.m, transpose(rotationMatrix(rotation.axis, rotation.quarters)));
@@ -103,8 +126,8 @@ export class OrientationTracker {
 }
 
 /** An algorithm as the face turns a smart cube reports, and how the cube is held at the end. */
-export function toFaceTurns(alg: readonly Move[] | string, start: Frame = IDENTITY_FRAME): { moves: Move[]; frame: Frame } {
-  const t = new OrientationTracker(start);
+export function toFaceTurns(alg: readonly Move[] | string, start: Frame = IDENTITY_FRAME, options: ReportOptions = {}): { moves: Move[]; frame: Frame } {
+  const t = new OrientationTracker(start, options);
   const moves = (typeof alg === "string" ? parseAlg(alg) : alg).flatMap((m) => t.push(m));
   return { moves, frame: t.frame };
 }

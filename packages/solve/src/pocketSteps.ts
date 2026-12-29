@@ -143,7 +143,7 @@ export function pocketSolveWith(state: State, alg: string | readonly Move[], dow
   let turns = Infinity;
   for (const [h, held] of heldOf(state).entries()) {
     if (down && !down.includes(held.down ?? "")) continue;
-    const end = ends.get(held.facelets);
+    const end = ends.get(held.plain);
     if (!end) continue;
     const hold = HOLDS[h]!;
     const n = end.top.length + end.last.length;
@@ -155,17 +155,47 @@ export function pocketSolveWith(state: State, alg: string | readonly Move[], dow
 }
 
 /**
- * A position in each of the 24 holds (in their order): its stickers, and the colour of the side that is down (null:
- * not one colour). Kept for the position — its case's algorithms are all tried on it. (For the State object: one
- * written into after it was asked about would be answered for as it was. cubecore never writes into a state.)
+ * A cube's stickers with its colours renamed as a turn of the whole cube renames them, so that the corner in one
+ * place (the one R, U and F never move) reads as that place's own: the same for a position on a cube of any
+ * colours up — a cube held 24 ways is 24 such renamings of one. (A corner's three stickers, in their places' order,
+ * are one of the 24 such triples whichever corner it is and however it is twisted.)
  */
-const helds = new WeakMap<State, { facelets: string; down: string | null }[]>();
-function heldOf(state: State): { facelets: string; down: string | null }[] {
+let renames: { at: number[]; by: Map<string, Map<string, string>> } | null = null;
+function plainColours(facelets: string): string {
+  if (!renames) {
+    const solved = pocketFacelets(solvedState());
+    const turned = ["R", "U", "F", "R U F", "F U R", "U F R U' F'", "R F U2 R' F2 U"].map((turns) => pocketFacelets(applyMoves(solvedState(), turns)));
+    // The stickers no R, U or F moves (the same through all of these): the one corner's three.
+    const at = Array.from({ length: solved.length }, (_, i) => i).filter((i) => turned.every((f) => f[i] === solved[i]));
+    const by = new Map<string, Map<string, string>>();
+    for (const hold of HOLDS) {
+      const held = pocketFacelets(applyMoves(solvedState(), hold));
+      by.set(at.map((i) => held[i]).join(""), new Map([0, 1, 2, 3, 4, 5].map((side) => [held[side * 4]!, solved[side * 4]!])));
+    }
+    if (at.length !== 3 || by.size !== 24) throw new Error("2x2: the colours of a cube held 24 ways");
+    renames = { at, by };
+  }
+  const rename = renames.by.get(renames.at.map((i) => facelets[i]).join(""));
+  // (Not a cube's corner there: no position of an algorithm's, and none is found for it.)
+  if (!rename) return facelets;
+  let out = "";
+  for (const c of facelets) out += rename.get(c) ?? c;
+  return out;
+}
+
+/**
+ * A position in each of the 24 holds (in their order): its stickers with the colours made plain (above), and the
+ * colour of the side that is down (null: not one colour). Kept for the position — its case's algorithms are all
+ * tried on it. (For the State object: one written into after it was asked about would be answered for as it was.
+ * cubecore never writes into a state.)
+ */
+const helds = new WeakMap<State, { plain: string; down: string | null }[]>();
+function heldOf(state: State): { plain: string; down: string | null }[] {
   let all = helds.get(state);
   if (!all) {
     all = HOLDS.map((hold) => {
       const held = applyMoves(state, hold);
-      return { facelets: pocketFacelets(held), down: sides(held)[D] ?? null };
+      return { plain: plainColours(pocketFacelets(held)), down: sides(held)[D] ?? null };
     });
     helds.set(state, all);
   }
@@ -173,14 +203,15 @@ function heldOf(state: State): { facelets: string; down: string | null }[] {
 }
 
 /**
- * The positions an algorithm solves as it is held — every one, on a cube of
- * any colours up — each with the turns of the top before it and after: the
- * fewest (of equals, the first in the order they are tried). Worked out once
- * for an algorithm: a position is then looked up in each hold, where trying
- * the algorithm on it there took a thousand turns.
+ * The positions an algorithm solves as it is held — by their stickers with
+ * the colours made plain, so one stands for the cube of any colours up —
+ * each with the turns of the top before it and after: the fewest (of equals,
+ * the first in the order they are tried). Worked out once for an algorithm
+ * (sixteen positions): a position is then looked up in each hold, where
+ * trying the algorithm on it there took a thousand turns.
  */
 const ends = new Map<string, Map<string, { top: readonly Move[]; last: readonly Move[] }>>();
-const ENDS_KEPT = 1000;
+const ENDS_KEPT = 5000;
 /** The turns of the top before an algorithm and after it: the sixteen there are, shared by every table. */
 const AROUND = TOPS.flatMap((top) => TOPS.map((last) => ({ top, last })));
 function endsOf(moves: readonly Move[], level: readonly Move[]): Map<string, { top: readonly Move[]; last: readonly Move[] }> {
@@ -190,13 +221,11 @@ function endsOf(moves: readonly Move[], level: readonly Move[]): Map<string, { t
   known = new Map();
   for (const around of AROUND) {
     const undo = invert([...around.top, ...moves, ...level, ...around.last]);
-    for (const hold of HOLDS) {
-      const at = pocketFacelets(applyMoves(applyMoves(solvedState(), hold), undo));
-      const had = known.get(at);
-      if (!had || around.top.length + around.last.length < had.top.length + had.last.length) known.set(at, around);
-    }
+    const at = plainColours(pocketFacelets(applyMoves(solvedState(), undo)));
+    const had = known.get(at);
+    if (!had || around.top.length + around.last.length < had.top.length + had.last.length) known.set(at, around);
   }
-  // (The one kept longest goes: a set's algorithms are a few hundred, and are asked for again and again.)
+  // (The one kept longest goes: the sets' algorithms are a few thousand, each sixteen positions, and are asked for again and again.)
   if (ends.size >= ENDS_KEPT) ends.delete(ends.keys().next().value!);
   ends.set(name, known);
   return known;

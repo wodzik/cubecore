@@ -30,8 +30,8 @@ declare const self: { onmessage: ((e: MessageEvent<Request>) => void) | null; po
 
 self.onmessage = async (e) => {
   const { id, scramble, options, method } = e.data;
-  await tablesFor(method ?? "cfop");
   try {
+    await tablesFor(method ?? "cfop"); // (inside: a throw here is answered too, not left waiting)
     const input = typeof scramble === "string" ? scramble : Uint8Array.from(scramble);
     self.postMessage({
       id,

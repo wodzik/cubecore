@@ -29,8 +29,9 @@ describe("solver worker", () => {
 /** A worker that never answers, whose failures the test sets off itself. */
 function deadWorker() {
   const posted: unknown[] = [];
-  const worker = { onmessage: null, onerror: null, onmessageerror: null, postMessage: (m: unknown) => posted.push(m), terminate: () => {} } as unknown as Worker;
-  return { worker, posted };
+  const stopped = { times: 0 };
+  const worker = { onmessage: null, onerror: null, onmessageerror: null, postMessage: (m: unknown) => posted.push(m), terminate: () => void stopped.times++ } as unknown as Worker;
+  return { worker, posted, stopped };
 }
 const outcome = (p: Promise<unknown>) => p.then(() => "answered", (e: Error) => e.message);
 
@@ -79,5 +80,24 @@ describe("a solver worker that breaks", () => {
     worker.onerror!(new ErrorEvent("error", { message: "first" }));
     solver.terminate();
     expect(await outcome(solver.warmUp())).toBe("Solver worker failed: first");
+  });
+
+  it("stops a worker that failed, once", async () => {
+    const { worker, stopped } = deadWorker();
+    const solver = solverClient(worker);
+    worker.onerror!(new ErrorEvent("error", { message: "first" }));
+    expect(stopped.times).toBe(1);
+    worker.onerror!(new ErrorEvent("error", { message: "second" }));
+    solver.terminate();
+    expect(stopped.times).toBe(1);
+    expect(await outcome(solver.warmUp())).toBe("Solver worker failed: first");
+  });
+
+  it("says so without a message when the failure has none (a script that didn't load)", async () => {
+    const { worker } = deadWorker();
+    const solver = solverClient(worker);
+    const waiting = outcome(solver.warmUp());
+    worker.onerror!(new Event("error") as ErrorEvent);
+    expect(await waiting).toBe("Solver worker failed");
   });
 });

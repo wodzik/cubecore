@@ -7,9 +7,9 @@
  *   const { moves } = await solver.stageScramble({ stage: STAGES.cross(), length: 6, frame: frameFor("U"), from: cube.state });
  *
  * Requests are answered in order; call `terminate()` when done. If the worker
- * can't start or breaks (its script not loaded, an error nothing caught), the
- * requests waiting are rejected, and so is every later one — none is left
- * waiting for an answer that can't come.
+ * can't start or reports an error (its script not loaded, a throw as it
+ * starts), it is stopped: the requests waiting are rejected, and so is every
+ * later one — none is left waiting for an answer that can't come.
  */
 
 import type { Frame, Move, State } from "@cubecore/core";
@@ -50,7 +50,10 @@ export function solverClient(worker: Worker): SolverClient {
   // Once set, the worker answers nothing more: what waits is rejected, and whatever is asked later.
   let gone: Error | null = null;
   const fail = (error: Error) => {
-    gone ??= error;
+    if (!gone) {
+      gone = error;
+      worker.terminate(); // (one that failed and lives on would keep its tables and go on working for no one)
+    }
     for (const p of pending.values()) p.reject(gone);
     pending.clear();
   };
@@ -72,10 +75,7 @@ export function solverClient(worker: Worker): SolverClient {
     stageScramble: (o) => call({ op: "stageScramble", stage: o.stage, length: o.length, ...common(o) }),
     stageSolve: (stage, state, o = {}) => call({ op: "stageSolve", stage, state, frameId: o.frame?.id, all: o.all, limit: o.limit }),
     stageDistance: (stage, state, o = {}) => call({ op: "stageDistance", stage, state, frameId: o.frame?.id }),
-    terminate: () => {
-      worker.terminate();
-      fail(new Error("Solver worker terminated"));
-    },
+    terminate: () => fail(new Error("Solver worker terminated")),
   };
 }
 

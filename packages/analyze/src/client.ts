@@ -4,8 +4,8 @@
  *   const analyzer = createAnalyzerWorker();
  *   const a = await analyzer.analyze(scramble, { f2l: "algorithms", known: myCases });
  *
- * If the worker can't start or breaks, the requests waiting are rejected, and
- * so is every later one.
+ * If the worker can't start or reports an error, it is stopped: the requests
+ * waiting are rejected, and so is every later one.
  */
 
 import type { State } from "@cubecore/core";
@@ -32,7 +32,10 @@ export function analyzerClient(worker: Worker): AnalyzerClient {
   // Once set, the worker answers nothing more: what waits is rejected, and whatever is asked later.
   let gone: Error | null = null;
   const fail = (error: Error) => {
-    gone ??= error;
+    if (!gone) {
+      gone = error;
+      worker.terminate(); // (one that failed and lives on would keep its tables and go on working for no one)
+    }
     for (const p of pending.values()) p.reject(gone);
     pending.clear();
   };
@@ -50,10 +53,7 @@ export function analyzerClient(worker: Worker): AnalyzerClient {
     analyze: (scramble, options = {}) => call<Analysis>("cfop", scramble, options as never),
     analyzeRoux: (scramble, options = {}) => call<RouxAnalysisResult>("roux", scramble, options as never),
     analyzeZZ: (scramble, options = {}) => call<ZZAnalysisResult>("zz", scramble, options as never),
-    terminate: () => {
-      worker.terminate();
-      fail(new Error("Analyzer worker terminated"));
-    },
+    terminate: () => fail(new Error("Analyzer worker terminated")),
   };
 }
 

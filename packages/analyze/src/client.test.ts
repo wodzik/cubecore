@@ -4,8 +4,9 @@ import { analyzerClient } from "./client";
 /** A worker that never answers, whose failures the test sets off itself. */
 function deadWorker() {
   const posted: unknown[] = [];
-  const worker = { onmessage: null, onerror: null, onmessageerror: null, postMessage: (m: unknown) => posted.push(m), terminate: () => {} } as unknown as Worker;
-  return { worker, posted };
+  const stopped = { times: 0 };
+  const worker = { onmessage: null, onerror: null, onmessageerror: null, postMessage: (m: unknown) => posted.push(m), terminate: () => void stopped.times++ } as unknown as Worker;
+  return { worker, posted, stopped };
 }
 const outcome = (p: Promise<unknown>) => p.then(() => "answered", (e: Error) => e.message);
 
@@ -38,5 +39,24 @@ describe("an analyser worker that breaks", () => {
     expect(await waiting).toBe("Analyzer worker terminated");
     expect(await outcome(analyzer.analyze("R"))).toBe("Analyzer worker terminated");
     expect(posted.length).toBe(1);
+  });
+
+  it("stops a worker that failed, once", async () => {
+    const { worker, stopped } = deadWorker();
+    const analyzer = analyzerClient(worker);
+    worker.onerror!(new ErrorEvent("error", { message: "first" }));
+    expect(stopped.times).toBe(1);
+    worker.onerror!(new ErrorEvent("error", { message: "second" }));
+    analyzer.terminate();
+    expect(stopped.times).toBe(1);
+    expect(await outcome(analyzer.analyze("R"))).toBe("Analyzer worker failed: first");
+  });
+
+  it("says so without a message when the failure has none (a script that didn't load)", async () => {
+    const { worker } = deadWorker();
+    const analyzer = analyzerClient(worker);
+    const waiting = outcome(analyzer.analyze("R"));
+    worker.onerror!(new Event("error") as ErrorEvent);
+    expect(await waiting).toBe("Analyzer worker failed");
   });
 });

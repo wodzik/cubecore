@@ -361,7 +361,9 @@ export function pocketGoalSolutions(state: State, goal: PocketGoal, colour: Pock
     }
   };
   const shortest = distance[index];
-  for (let length = shortest; length <= shortest + Math.max(0, extra) && out.length < limit; length++) walk(index, length);
+  // (Not a number, or one without end: no more than the shortest.)
+  const longer = Number.isFinite(extra) ? Math.max(0, extra) : 0;
+  for (let length = shortest; length <= shortest + longer && out.length < limit; length++) walk(index, length);
   return out;
 }
 

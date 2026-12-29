@@ -154,7 +154,11 @@ export function pocketSolveWith(state: State, alg: string | readonly Move[], dow
   return best;
 }
 
-/** A position in each of the 24 holds (in their order): its stickers, and the colour of the side that is down (null: not one colour). Kept for the position — its case's algorithms are all tried on it. */
+/**
+ * A position in each of the 24 holds (in their order): its stickers, and the colour of the side that is down (null:
+ * not one colour). Kept for the position — its case's algorithms are all tried on it. (For the State object: one
+ * written into after it was asked about would be answered for as it was. cubecore never writes into a state.)
+ */
 const helds = new WeakMap<State, { facelets: string; down: string | null }[]>();
 function heldOf(state: State): { facelets: string; down: string | null }[] {
   let all = helds.get(state);
@@ -176,22 +180,24 @@ function heldOf(state: State): { facelets: string; down: string | null }[] {
  * the algorithm on it there took a thousand turns.
  */
 const ends = new Map<string, Map<string, { top: readonly Move[]; last: readonly Move[] }>>();
-const ENDS_KEPT = 4000;
+const ENDS_KEPT = 1000;
+/** The turns of the top before an algorithm and after it: the sixteen there are, shared by every table. */
+const AROUND = TOPS.flatMap((top) => TOPS.map((last) => ({ top, last })));
 function endsOf(moves: readonly Move[], level: readonly Move[]): Map<string, { top: readonly Move[]; last: readonly Move[] }> {
   const name = formatAlg(moves);
   let known = ends.get(name);
   if (known) return known;
   known = new Map();
-  for (const top of TOPS)
-    for (const last of TOPS) {
-      const undo = invert([...top, ...moves, ...level, ...last]);
-      for (const hold of HOLDS) {
-        const at = pocketFacelets(applyMoves(applyMoves(solvedState(), hold), undo));
-        const had = known.get(at);
-        if (!had || top.length + last.length < had.top.length + had.last.length) known.set(at, { top, last });
-      }
+  for (const around of AROUND) {
+    const undo = invert([...around.top, ...moves, ...level, ...around.last]);
+    for (const hold of HOLDS) {
+      const at = pocketFacelets(applyMoves(applyMoves(solvedState(), hold), undo));
+      const had = known.get(at);
+      if (!had || around.top.length + around.last.length < had.top.length + had.last.length) known.set(at, around);
     }
-  if (ends.size >= ENDS_KEPT) ends.clear();
+  }
+  // (The one kept longest goes: a set's algorithms are a few hundred, and are asked for again and again.)
+  if (ends.size >= ENDS_KEPT) ends.delete(ends.keys().next().value!);
   ends.set(name, known);
   return known;
 }

@@ -257,7 +257,7 @@ describe("how an algorithm is done on a position, looked up", () => {
       // A position the algorithm solves, held some way with turns of the top around it — or, a time in four, one it doesn't.
       const from = formatAlg(invert(parseAlg(alg)));
       const noise = random() < 0.25 ? pick(["R", "F'", "R U"]) : "";
-      const state = applyMoves(solvedState(), `${pick(["", "x", "z2", "y'", "x' y"])} ${pick(["", "U", "U2", "U'"])} ${noise} ${from} ${pick(["", "U", "U2", "U'"])} ${pick(["", "y", "x2", "z'"])}`);
+      const state = applyMoves(solvedState(), `${pick(["", "x", "z2", "y'", "x' y"])} ${pick(["", "U", "U2", "U'"])} ${noise} ${from} ${pick(["", "U", "U2", "U'"])} ${pick(["", "y", "x2", "z'", "x", "z"])}`);
       const down = random() < 0.4 ? [pick(["U", "D", "F", "B", "R", "L"]), pick(["U", "D", "F", "B", "R", "L"])] : undefined;
       const use = pocketSolveWith(state, alg, down);
       expect(use).toEqual(tried(state, alg, down) as typeof use);

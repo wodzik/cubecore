@@ -189,17 +189,17 @@ describe("2x2 goals", () => {
   });
 
   it("needs no table made twice, the cube turned on every face and held every way", () => {
-    // Ten tables are all there are, and all are kept; a distance asked again and again is read, not worked out.
+    // Thirteen tables are all there are, and all are kept; a distance asked again and again is read, not worked out.
     let s = solvedState();
     const turns = parseAlg("R L U B F L' R' B' L B L' B' x U z R x' z' D F2 y L");
     for (const turn of turns) {
       s = applyMove(s, turn);
-      for (const colour of [null, "U", "R", "F", "D", "L", "B"] as const) for (const goal of ["face", "layer", "solved", "twisted"] as const) pocketGoalDistance(s, goal, colour);
+      for (const colour of [null, "U", "R", "F", "D", "L", "B"] as const) for (const goal of ["face", "layer", "solved", "twisted", "short"] as const) pocketGoalDistance(s, goal, colour);
     }
     const start = performance.now();
     for (const turn of turns) {
       s = applyMove(s, turn);
-      for (const colour of [null, "U", "R", "F", "D", "L", "B"] as const) for (const goal of ["face", "layer", "solved", "twisted"] as const) pocketGoalDistance(s, goal, colour);
+      for (const colour of [null, "U", "R", "F", "D", "L", "B"] as const) for (const goal of ["face", "layer", "solved", "twisted", "short"] as const) pocketGoalDistance(s, goal, colour);
     }
     expect(performance.now() - start).toBeLessThan(150);
   }, 60_000);
@@ -280,6 +280,92 @@ describe("2x2 goals", () => {
           }
         }
         expect(pocketGoalDistance(s, "twisted")).toBe(nearest);
+      }
+    }, 120_000);
+  });
+
+  describe("a layer a corner short", () => {
+    /** By the definition, on the corners themselves: three of a face's places hold pieces with the colour there that are in one arrangement of a made layer, the fourth a piece without the colour. */
+    function shortBy(state: State, colour: PocketColour): boolean {
+      const sticker = (i: number) => FACES[colorOf(state[i])];
+      for (const of of colour ? [colour] : FACES)
+        for (let face = 0; face < 6; face++) {
+          const corners = CORNER_FACELETS.filter((c) => c.some((i) => Math.floor(i / 9) === face));
+          for (const out of corners) {
+            if (out.some((i) => sticker(i) === of)) continue;
+            const rest = corners.filter((c) => c !== out);
+            if (!rest.every((c) => sticker(c.find((i) => Math.floor(i / 9) === face)!) === of)) continue;
+            // Around the sides: two corners that share a side show one colour on it.
+            let agree = true;
+            for (const a of rest)
+              for (const b of rest)
+                for (const i of a) for (const j of b) if (a !== b && Math.floor(i / 9) === Math.floor(j / 9) && Math.floor(i / 9) !== face && sticker(i) !== sticker(j)) agree = false;
+            if (agree) return true;
+          }
+        }
+      return false;
+    }
+
+    it("is known wherever it is made: what an LS algorithm solves, not a layer whole or twisted", () => {
+      // (LS-1's first cases: the bottom layer but for a corner, which is on top.)
+      for (const alg of ["F2 R2 U' R' F R' F2 R U' R'", "R U' R' U R U2 R'"]) {
+        const at = applyMoves(solvedState(), parseAlg(alg).reverse().map((m) => ({ ...m, amount: (m.amount === 2 ? 2 : -m.amount) as typeof m.amount })));
+        for (const hold of HELD.filter((h) => !/[LBD]/.test(h))) {
+          const s = applyMoves(at, hold);
+          expect(pocketGoalDone(s, "short", "D"), `${alg} ${hold}`).toBe(true);
+          expect(pocketGoalDone(s, "short"), hold).toBe(true);
+          expect(pocketGoalDone(s, "layer", "D"), hold).toBe(false);
+          expect(pocketGoalDone(s, "twisted", "D"), hold).toBe(false);
+          expect(pocketGoalDistance(s, "short", "D")).toBe(0);
+        }
+      }
+      for (const alg of ["", "U", "R U R' U R U2 R'", "R' F R F' R' F R F'"]) expect(pocketGoalDone(applyMoves(solvedState(), alg), "short", "D"), alg).toBe(false);
+    });
+
+    it("is what the definition says, on positions near one and far; and never a layer twisted in the same colour", () => {
+      const random = seededRandom(41);
+      let made = 0;
+      for (let n = 0; n < 400; n++) {
+        const from = n % 2 ? randomPocketState(random) : applyMoves(pocketGoalCase("short", null, 0, random)!, TURNS.slice(0, n % 3).map(() => TURNS[Math.floor(random() * 9)]));
+        for (const colour of COLOURS) {
+          const is = pocketGoalDone(from, "short", colour);
+          expect(is, `${pocketFacelets(from)} ${colour}`).toBe(shortBy(from, colour));
+          if (is && colour) expect(pocketGoalDone(from, "twisted", colour) || pocketGoalDone(from, "layer", colour)).toBe(false);
+          if (is) made++;
+        }
+      }
+      expect(made).toBeGreaterThan(200);
+    }, 60_000);
+
+    it("counts every position once: 31104 with it made in a colour, every colour as hard as another", () => {
+      for (const colour of COLOURS) {
+        const counts = pocketGoalCounts("short", colour);
+        expect(counts.reduce((a, b) => a + b, 0), `${colour}`).toBe(3674160);
+        // 4 places for the corner that is out × the other five corners' 96 arrangements with it not there × 81 twists.
+        if (colour) expect(counts[0]).toBe(31104);
+        if (colour) expect(counts).toEqual(pocketGoalCounts("short", "U"));
+      }
+    }, 60_000);
+
+    it("measures as trying every sequence does, any colour the nearest, and gives the ways to it", () => {
+      const random = seededRandom(19);
+      const states = Array.from({ length: 8 }, (_, n) => applyMoves(randomPocketState(random), HELD[n % HELD.length]));
+      const key = (w: readonly { family: string; amount: number }[]) => w.map((m) => `${m.family}${m.amount}`).join(" ");
+      for (const s of states) {
+        let nearest = 99;
+        for (const colour of [null, "U", "L", "F", "D", "R", "B"] as const) {
+          const d = pocketGoalDistance(s, "short", colour);
+          if (colour) nearest = Math.min(nearest, d);
+          if (colour === null || colour === "U" || colour === "L") expect(d, `${colour}`).toBe(searched(s, "short", colour, 7));
+          const ways = pocketGoalSolutions(s, "short", colour, Infinity, 1);
+          expect(ways.length).toBe(counted(s, "short", colour, d + 1));
+          expect(new Set(ways.map(key)).size).toBe(ways.length);
+          for (const way of ways) {
+            expect(pocketGoalDone(applyMoves(s, way), "short", colour)).toBe(true);
+            expect(way.slice(0, -1).some((_, k) => pocketGoalDone(applyMoves(s, way.slice(0, k + 1)), "short", colour))).toBe(false);
+          }
+        }
+        expect(pocketGoalDistance(s, "short")).toBe(nearest);
       }
     }, 120_000);
   });

@@ -193,8 +193,9 @@ No worker needed: the first call lists the positions within 6 turns of solved
 ### Steps of a 2x2 solve
 
 A face (Ortega's first step), a layer (CLL's and EG's), a layer with one
-corner twisted in its place (TCLL's: `"twisted"`, its colour the other three
-corners') and the whole cube as goals with exact distances — in a colour, or
+corner twisted in its place (TCLL's: `"twisted"`), a layer with one corner out
+of its place and a corner of the other layer there (LS's: `"short"`; the
+colour of both is the other three corners') and the whole cube as goals with exact distances — in a colour, or
 in any (`null`). A 2x2 has no centres, so a face is made wherever it is made.
 
 ```ts
@@ -207,14 +208,15 @@ pocketGoalSolutions(state, "face", "U", 500, 2);    // the ways up to 2 turns lo
 pocketGoalCase("face", "U", 4);                     // a random position exactly 4 turns from a white face (null: none is)
 pocketGoalCounts("layer", "U");                     // positions per distance: [648, 3888, …] — 7 turns at most
 pocketGoalSolutions(state, "twisted", "U", 5);      // to a white layer with a corner twisted either way (TCLL's first step)
+pocketGoalSolutions(state, "short", "U", 5);        // to a white layer a corner short (LS's first step)
 ```
 
 A colour is the colour of that face of a solved cube (`"U"`: white on the
 standard scheme). The first call for a goal and colour makes its table (3.7
-million positions, about 0.2 s, 3.7 MB). A face, a layer and a twisted layer
-have three tables each — in any colour and in two: every other colour is one
-of the two with the cube held another way — and the whole cube one: ten at
-most, each kept once made.
+million positions, about 0.2 s, 3.7 MB). A face and a layer — whole, twisted,
+short — have three tables each — in any colour and in two: every other colour is one
+of the two with the cube held another way — and the whole cube one: thirteen
+at most, each kept once made.
 
 A cube with a corner twisted in place is not a position: these throw.
 

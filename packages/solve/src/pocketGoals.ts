@@ -1,11 +1,14 @@
 /**
  * Steps of a 2x2 solve as goals with exact distances: a face (Ortega's first
- * step), a layer (CLL's and EG's), a layer with a corner twisted (TCLL's) and
- * the whole cube. A face is four stickers of one colour on one side of the
- * cube; a layer is a face whose four corners also agree around its sides; a
- * twisted layer is a layer but for one of its corners, which is in its place
- * turned a third either way (its colour: the other three's). None says which
- * side: a 2x2 has no centres, so a face is made wherever it is made.
+ * step), a layer (CLL's and EG's), a layer with a corner twisted (TCLL's), a
+ * layer a corner short (LS's) and the whole cube. A face is four stickers of
+ * one colour on one side of the cube; a layer is a face whose four corners
+ * also agree around its sides; a twisted layer is a layer but for one of its
+ * corners, which is in its place turned a third either way; a short layer is
+ * a layer but for one of its corners, which is elsewhere — a corner of the
+ * other layer in its place (the colour of both: the other three's). None
+ * says which side: a 2x2 has no centres, so a face is made wherever it is
+ * made.
  *
  * Every 2x2 position (3 674 160, the DBL corner at home) has a number: the
  * arrangement of the other seven corners × their twists. A goal's table holds
@@ -36,8 +39,8 @@ import {
   view,
 } from "@cubecore/core";
 
-/** What is to be made: one face, one layer, the whole cube, or one layer with a corner of it twisted in its place. */
-export type PocketGoal = "face" | "layer" | "solved" | "twisted";
+/** What is to be made: one face, one layer, the whole cube, one layer with a corner of it twisted in its place, or one layer with a corner of it out of its place ("short"). */
+export type PocketGoal = "face" | "layer" | "solved" | "twisted" | "short";
 /** The colour a face or a layer (whole, or twisted) is made in — the colour of that face of a solved cube — or null: any. */
 export type PocketColour = Face | null;
 
@@ -66,7 +69,7 @@ const FACE_STICKERS: readonly { on: number[]; sides: [number, number][] }[] = FA
   return { on, sides: [...bySide.values()].map((p) => [p[0], p[1]] as [number, number]) };
 });
 
-const GOALS: readonly PocketGoal[] = ["face", "layer", "solved", "twisted"];
+const GOALS: readonly PocketGoal[] = ["face", "layer", "solved", "twisted", "short"];
 const ANY = -1;
 /** The corner stickers, face by face (4 each), then per face the 4 pairs of side stickers a layer has alike (8). */
 const ON = new Uint8Array(FACE_STICKERS.flatMap((f) => f.on));
@@ -90,15 +93,20 @@ const TWISTED = new Uint8Array(
 );
 const TWISTED_ROW = 12;
 
-/** Is a layer of colour `want` (or ANY) made but for one corner, twisted in its place? */
-function twistedMade(col: Uint8Array, want: number): boolean {
+/** Is a layer of colour `want` (or ANY) made but for one corner — twisted in its place, or (`short`) not there: a corner without the colour in its place? */
+function twistedMade(col: Uint8Array, want: number, short = false): boolean {
   for (let at = 0; at < TWISTED.length; at += TWISTED_ROW) {
     const c = col[TWISTED[at + 5]];
     if (want !== ANY && c !== want) continue;
     if (col[TWISTED[at + 6]] !== c || col[TWISTED[at + 7]] !== c) continue;
     if (col[TWISTED[at + 8]] !== col[TWISTED[at + 9]] || col[TWISTED[at + 10]] !== col[TWISTED[at + 11]]) continue;
-    // The corner's own colours are the layer's and its two neighbours' sides': untwisted they read (c, a, b).
     const on = col[TWISTED[at]];
+    if (short) {
+      // (A corner with the colour belongs to the layer: one without it is of the other.)
+      if (on !== c && col[TWISTED[at + 1]] !== c && col[TWISTED[at + 2]] !== c) return true;
+      continue;
+    }
+    // The corner's own colours are the layer's and its two neighbours' sides': untwisted they read (c, a, b).
     const first = col[TWISTED[at + 1]];
     const second = col[TWISTED[at + 2]];
     const a = col[TWISTED[at + 3]];
@@ -114,7 +122,7 @@ function twistedMade(col: Uint8Array, want: number): boolean {
  * array only: it runs 3.7 million times a table.)
  */
 function made(col: Uint8Array, goal: number, want: number): boolean {
-  if (goal === 3) return twistedMade(col, want);
+  if (goal === 3 || goal === 4) return twistedMade(col, want, goal === 4);
   for (let f = 0; f < 6; f++) {
     const c = col[ON[f * 4]];
     const uniform = col[ON[f * 4 + 1]] === c && col[ON[f * 4 + 2]] === c && col[ON[f * 4 + 3]] === c;
@@ -283,8 +291,8 @@ interface Table {
   counts: number[];
 }
 const tables = new Map<string, Table>();
-/** Tables kept (3.7 MB each): every one there is — a face, a layer and a twisted layer in any colour and in two, and the whole cube. */
-const TABLES_KEPT = 10;
+/** Tables kept (3.7 MB each): every one there is — a face and a layer (whole, twisted, short) in any colour and in two, and the whole cube. */
+const TABLES_KEPT = 13;
 
 /** The positions where the goal is made: distance 0, queued. Returns how many. */
 function seed(distance: Uint8Array, queue: Int32Array, goal: number, want: number, permOf: Uint8Array, twistOf: Uint8Array): number {

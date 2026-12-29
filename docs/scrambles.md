@@ -213,8 +213,8 @@ A colour is the colour of that face of a solved cube (`"U"`: white on the
 standard scheme). The first call for a goal and colour makes its table (3.7
 million positions, about 0.2 s, 3.7 MB). A face, a layer and a twisted layer
 have three tables each — in any colour and in two: every other colour is one
-of the two with the cube held another way — and the whole cube one; seven
-are kept at a time, the one asked for longest ago making room.
+of the two with the cube held another way — and the whole cube one: ten at
+most, each kept once made.
 
 A cube with a corner twisted in place is not a position: these throw.
 

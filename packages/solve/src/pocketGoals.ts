@@ -38,7 +38,7 @@ import {
 
 /** What is to be made: one face, one layer, the whole cube, or one layer with a corner of it twisted in its place. */
 export type PocketGoal = "face" | "layer" | "solved" | "twisted";
-/** The colour a face or layer is made in — the colour of that face of a solved cube — or null: any. */
+/** The colour a face or a layer (whole, or twisted) is made in — the colour of that face of a solved cube — or null: any. */
 export type PocketColour = Face | null;
 
 const TURNS: readonly Move[] = parseAlg("R R2 R' U U2 U' F F2 F'");
@@ -283,8 +283,8 @@ interface Table {
   counts: number[];
 }
 const tables = new Map<string, Table>();
-/** Tables kept (3.7 MB each): the seven of a face and a layer in any colour and in two and the whole cube, or as many with a twisted layer's among them (the one asked for longest ago goes). */
-const TABLES_KEPT = 7;
+/** Tables kept (3.7 MB each): every one there is — a face, a layer and a twisted layer in any colour and in two, and the whole cube. */
+const TABLES_KEPT = 10;
 
 /** The positions where the goal is made: distance 0, queued. Returns how many. */
 function seed(distance: Uint8Array, queue: Int32Array, goal: number, want: number, permOf: Uint8Array, twistOf: Uint8Array): number {

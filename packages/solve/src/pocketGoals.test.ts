@@ -189,17 +189,17 @@ describe("2x2 goals", () => {
   });
 
   it("needs no table made twice, the cube turned on every face and held every way", () => {
-    // Seven tables are all there are; a distance asked again and again is read, not worked out.
+    // Ten tables are all there are, and all are kept; a distance asked again and again is read, not worked out.
     let s = solvedState();
     const turns = parseAlg("R L U B F L' R' B' L B L' B' x U z R x' z' D F2 y L");
     for (const turn of turns) {
       s = applyMove(s, turn);
-      for (const colour of [null, "U", "R", "F", "D", "L", "B"] as const) for (const goal of ["face", "layer", "solved"] as const) pocketGoalDistance(s, goal, colour);
+      for (const colour of [null, "U", "R", "F", "D", "L", "B"] as const) for (const goal of ["face", "layer", "solved", "twisted"] as const) pocketGoalDistance(s, goal, colour);
     }
     const start = performance.now();
     for (const turn of turns) {
       s = applyMove(s, turn);
-      for (const colour of [null, "U", "R", "F", "D", "L", "B"] as const) for (const goal of ["face", "layer", "solved"] as const) pocketGoalDistance(s, goal, colour);
+      for (const colour of [null, "U", "R", "F", "D", "L", "B"] as const) for (const goal of ["face", "layer", "solved", "twisted"] as const) pocketGoalDistance(s, goal, colour);
     }
     expect(performance.now() - start).toBeLessThan(150);
   }, 60_000);

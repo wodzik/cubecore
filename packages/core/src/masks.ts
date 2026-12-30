@@ -17,10 +17,12 @@ import type { State } from "./state";
 /**
  * regular: full colour · dim: darkened colour (context) · ignored: grey (not
  * relevant) · oriented: one "this sticker matters for orientation" colour ·
- * invisible: not drawn.
+ * invisible: not drawn · misoriented: oriented's opposite, one colour for a
+ * piece that is the wrong way round. (New states are added at the end: a
+ * mask keeps each state's index.)
  */
-export type MaskState = "regular" | "dim" | "ignored" | "oriented" | "invisible";
-export const MASK_STATES: readonly MaskState[] = ["regular", "dim", "ignored", "oriented", "invisible"];
+export type MaskState = "regular" | "dim" | "ignored" | "oriented" | "invisible" | "misoriented";
+export const MASK_STATES: readonly MaskState[] = ["regular", "dim", "ignored", "oriented", "invisible", "misoriented"];
 
 /** Per home facelet (piece identity) → index into MASK_STATES. */
 export type Mask = Uint8Array;

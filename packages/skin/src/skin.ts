@@ -171,7 +171,7 @@ export interface Skin {
    * `ignored` grey by `dimAmount` — faded, but lighter / more coloured than
    * a hidden sticker (towards the black body, white turned into that grey).
    */
-  mask: { ignored: string; oriented: string; dimAmount: number };
+  mask: { ignored: string; oriented: string; misoriented: string; dimAmount: number };
   /**
    * Floating "back" stickers showing the hidden faces. `colors`: a palette of
    * their own (e.g. white hints turned blue-grey so they show on a light page).
@@ -314,7 +314,7 @@ export const ARCHIVED_SKINS = {
       material: "plastic",
       fillOuter: true,
     },
-    mask: { ignored: "#5a5a5a", oriented: "#39c7d4", dimAmount: 0.5 },
+    mask: { ignored: "#5a5a5a", oriented: "#39c7d4", misoriented: "#f0596b", dimAmount: 0.5 },
     hints: { enabled: false, distance: 1.4, opacity: 0.75, ignoredOpacity: 0.35 },
     background: null,
     themes: { light: LIGHT_PAGE },
@@ -345,7 +345,7 @@ export const ARCHIVED_SKINS = {
     },
     // Tension-adjustment holes near the corners of every centre cap.
     features: [{ select: { kinds: ["center"] }, type: "holes", params: { radius: 0.045, at: [[0.64, 0.64], [-0.64, 0.64], [-0.64, -0.64], [0.64, -0.64]] } }],
-    mask: { ignored: "#6a6d72", oriented: "#39c7d4", dimAmount: 0.5 },
+    mask: { ignored: "#6a6d72", oriented: "#39c7d4", misoriented: "#f0596b", dimAmount: 0.5 },
     hints: { enabled: false, distance: 1.4, opacity: 0.75, ignoredOpacity: 0.35 },
     background: null,
     themes: { light: LIGHT_PAGE },
@@ -387,7 +387,7 @@ export const ARCHIVED_SKINS = {
       shape: { corner: { inner: 0.07, outer: 0.07 }, edge: { inner: 0.4, outer: 0.07 }, center: 0.5 },
       edgeRadius: 0.1,
     },
-    mask: { ignored: "#5a5a5a", oriented: "#39c7d4", dimAmount: 0.5 },
+    mask: { ignored: "#5a5a5a", oriented: "#39c7d4", misoriented: "#f0596b", dimAmount: 0.5 },
     hints: { enabled: false, distance: 1.4, opacity: 0.75, ignoredOpacity: 0.35 },
     background: null,
     themes: { light: LIGHT_PAGE },
@@ -398,7 +398,7 @@ export const ARCHIVED_SKINS = {
     cubieSize: 0.97,
     cubieRadius: 0.1,
     stickers: { colors: WESTERN, size: 0.86, radius: 0.18 },
-    mask: { ignored: "#5a5a5a", oriented: "#39c7d4", dimAmount: 0.5 },
+    mask: { ignored: "#5a5a5a", oriented: "#39c7d4", misoriented: "#f0596b", dimAmount: 0.5 },
     hints: { enabled: false, distance: 1.4, opacity: 0.75, ignoredOpacity: 0.35 },
     background: null,
     themes: { light: LIGHT_PAGE },
@@ -410,7 +410,7 @@ export const ARCHIVED_SKINS = {
     cubieRadius: 0.08,
     bodyInset: 0.015,
     stickers: { colors: WESTERN, size: 0.975, radius: 0.1, fillOuter: true, thickness: 0.03, bevel: 0.012, edgeRadius: 0.03, material: "plastic" },
-    mask: { ignored: "#4a4a4a", oriented: "#39c7d4", dimAmount: 0.5 },
+    mask: { ignored: "#4a4a4a", oriented: "#39c7d4", misoriented: "#f0596b", dimAmount: 0.5 },
     hints: { enabled: false, distance: 1.4, opacity: 0.75, ignoredOpacity: 0.35 },
     background: null,
     themes: { light: LIGHT_PAGE },
@@ -495,7 +495,7 @@ const BRANDS = {
     },
     // QiYi's stickers: the round black cube in QiYi's app (see QIYI_SQUARE_STICKERS for the square one).
     stickerSet: QIYI_ROUND_STICKERS,
-    mask: { ignored: "#5a5a5a", oriented: "#39c7d4", dimAmount: 0.5 },
+    mask: { ignored: "#5a5a5a", oriented: "#39c7d4", misoriented: "#f0596b", dimAmount: 0.5 },
     hints: { enabled: false, distance: 1.4, opacity: 0.75, ignoredOpacity: 0.35 },
     background: null,
     themes: { light: LIGHT_PAGE },
@@ -537,7 +537,7 @@ const BRANDS = {
       edgeRadius: 0.03,
       body: "#313131",
     },
-    mask: { ignored: "#5a5a5a", oriented: "#39c7d4", dimAmount: 0.5 },
+    mask: { ignored: "#5a5a5a", oriented: "#39c7d4", misoriented: "#f0596b", dimAmount: 0.5 },
     hints: { enabled: false, distance: 1.4, opacity: 0.75, ignoredOpacity: 0.35 },
     background: null,
     themes: { light: LIGHT_PAGE },
@@ -574,6 +574,8 @@ export function stickerColor(skin: Skin, colorClass: number, state: MaskState): 
       return skin.mask.ignored;
     case "oriented":
       return skin.mask.oriented;
+    case "misoriented":
+      return skin.mask.misoriented;
     case "invisible":
       return null;
   }

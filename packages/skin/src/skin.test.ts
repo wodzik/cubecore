@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { ARCHIVED_SKINS, SKINS, withStickers } from "./skin";
+import { ARCHIVED_SKINS, SKINS, stickerColor, withStickers } from "./skin";
 
 describe("withStickers", () => {
   it("turns a stickerless brand into a stickered cube: black plastic platforms, the brand's stickers lying on them", () => {
@@ -34,5 +34,15 @@ describe("stickered skins", () => {
     expect({ ...q.overlay, cornerRound: 0, edgeRadius: 0 }).toEqual({ ...r.overlay, cornerRound: 0, edgeRadius: 0 });
     for (const s of [SKINS.qiyiStickersRounded, SKINS.qiyiStickersSquare]) expect(s.body).toBe("#2e2e2e"); // QiYi's plastic
     expect(q.colors).toEqual(SKINS.qiyiSC.stickers.colors);
+  });
+});
+
+describe("masked sticker colours", () => {
+  it("oriented and misoriented stickers take the skin's two colours, whatever their own", () => {
+    for (const skin of Object.values(SKINS)) {
+      expect(stickerColor(skin, 0, "oriented")).toBe(skin.mask.oriented);
+      expect(stickerColor(skin, 3, "misoriented")).toBe(skin.mask.misoriented);
+      expect(skin.mask.misoriented).not.toBe(skin.mask.oriented);
+    }
   });
 });

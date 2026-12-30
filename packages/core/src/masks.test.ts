@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { CUBIES, FACELETS, FRAMES, MASK_PRESETS, applyMoves, buildMask, maskStateAt, presetMask, solvedState } from "./index";
+import { CUBIES, FACELETS, FRAMES, MASK_PRESETS, MASK_STATES, applyMoves, buildMask, maskStateAt, presetMask, solvedState } from "./index";
 
 const S = solvedState();
 const countState = (mask: Uint8Array, state: string) => [...mask].filter((c) => ["regular", "dim", "ignored", "oriented", "invisible"][c] === state).length;
@@ -35,5 +35,17 @@ describe("masks", () => {
     const edgesOnly = buildMask((f, c) => (c.kind === "edge" ? "regular" : "invisible"));
     expect(countState(edgesOnly, "regular")).toBe(24);
     for (const p of MASK_PRESETS) expect(presetMask(p).length).toBe(54);
+  });
+});
+
+describe("mask states", () => {
+  it("keep their indexes as new ones are added: a stored mask reads the same", () => {
+    expect(MASK_STATES.slice(0, 5)).toEqual(["regular", "dim", "ignored", "oriented", "invisible"]);
+    expect(MASK_STATES[5]).toBe("misoriented");
+  });
+  it("a rule's misoriented sticker is read back", () => {
+    const mask = buildMask((_f, c) => (c.kind === "edge" ? "misoriented" : "regular"));
+    const states = new Set(FACELETS.map((_, i) => maskStateAt(mask, solvedState(), i)));
+    expect([...states].sort()).toEqual(["misoriented", "regular"]);
   });
 });

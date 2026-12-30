@@ -123,7 +123,7 @@ round body, a big round on the corner stickers) and `qiyiStickersSquare`
 | Tile outline (seen from above) | `stickers.size`, `radius`, `shape` (radii per corner / edge / centre, inner vs outer corners), `paths` (your own SVG outline per piece kind) | `paths` use a 0..1 box, face centre towards the bottom-right (corner tiles) / bottom (edge tiles); with `fillOuter` the box's outer sides (top / left) are stretched to the cube edge, so draw them straight and square where two meet |
 | Tile cross-section | `stickers.thickness`, `bevel`, `edgeRadius`, `fillOuter` | `fillOuter` + `edgeRadius`: stickerless — colours meet round the cube's edges |
 | Finish | `stickers.material` (`"flat"` exact colours / `"plastic"` lit), `roughness` | |
-| Masks & back stickers | `mask`, `hints` | colours for ignored / oriented / dimmed stickers |
+| Masks & back stickers | `mask`, `hints` | colours for ignored / oriented / misoriented / dimmed stickers |
 | Decals | `decals` | any PNG / SVG on chosen stickers (below) |
 | Features | `features` | extra geometry on chosen stickers (below) |
 

@@ -106,7 +106,8 @@ for trainer scrambles — see [scrambles.md](scrambles.md).
 ## Masks
 
 A mask gives every sticker a state: `regular`, `dim`, `ignored` (grey),
-`oriented` (a single colour for "oriented" pieces) or `invisible`. Masks are
+`oriented` (a single colour for "oriented" pieces), `misoriented` (its
+opposite: a colour for pieces the wrong way round) or `invisible`. Masks are
 rules on the canonical grip, built for the frame the cube is held in:
 
 ```ts

@@ -350,7 +350,7 @@ describe("a slip after slices, wide moves and rotations", () => {
     expect(formatAlg(slipped("U M' U2", 1, "M").progress.undoHeld)).toBe("M'");
     expect(formatAlg(slipped("U M' U2 M", 2, "M2").progress.undoHeld)).toBe("M2");
     expect(formatAlg(slipped("U R U2", 1, "M").progress.undoHeld)).toBe("R' L"); // no M in it
-    expect(formatAlg(slipped("U M' U2", 1, "F S").progress.undoHeld)).toBe("B' F2"); // an M, but no S
+    expect(formatAlg(slipped("U M' U2", 1, "F S").progress.undoHeld)).toBe("B'"); // an M, but no S: F, then F' B
     expect(formatAlg(slipped("U S' U2", 1, "S").progress.undoHeld)).toBe("S'");
   });
 

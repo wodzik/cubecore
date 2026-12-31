@@ -212,9 +212,27 @@ export class SequenceTracker {
     const held = done < total ? this.frames[this.steps[done].token] : this.endFrame;
     const where = (cube: Move["family"]) => (Object.keys(held.face) as (keyof Frame["face"])[]).find((h) => held.face[h] === cube) ?? cube;
     // (A smart 2x2 has no slices.)
-    const slip = this.pocket ? null : this.readSlip(held);
+    const slip = this.pocket ? null : this.readSlip(this.turnedPartWay(held, done));
     const undoHeld = slip ? invert(slip.moves) : undo.map((m) => ({ ...m, family: where(m.family) as Move["family"] }));
     return { done, total, partial, tokens, undo, undoHeld, held: slip?.frame ?? held, needsReset: undo.length > this.maxCorrection, wrongWay: ww !== null, complete: done === total && !this.offPath.length };
+  }
+
+  /** `held`, on from the part done of a half-turn slice or wide move due (M2 as an M so far): the core has turned with it. */
+  private turnedPartWay(held: Frame, done: number): Frame {
+    const token = this.steps[done]?.token;
+    const g = this.anchorGroup;
+    if (token === undefined || !g) return held;
+    const { family } = this.written[token];
+    for (const amount of [1, -1] as const) {
+      const grip = new OrientationTracker(held);
+      const turns = grip.push({ family, amount });
+      if (grip.frame === held) return held; // a face turn
+      // (On top of what the moves before it on the same axis turned: U E2.)
+      const before = this.steps.slice(g.group.start, this.steps.findIndex((s) => s.token === token)).map((s) => s.move);
+      const got = g.group.faces.map((face) => [...before, ...turns].reduce((q, m) => (m.family === face ? (q + amountQuarters(m.amount)) % 4 : q), 0));
+      if (got.every((q, f) => q === g.got[f])) return grip.frame;
+    }
+    return held;
   }
 
   /** The turns off the path as the holder makes them from `held` on: turns about one axis together, two opposite faces as a slice where the sequence has that slice. */
@@ -239,7 +257,7 @@ export class SequenceTracker {
             return [{ family, amount }];
           }
       const { face } = grip.frame;
-      const letter = (cube: Move["family"]) => (Object.keys(face) as (keyof Frame["face"])[]).find((h) => face[h] === cube)!;
+      const letter = (cube: Move["family"]) => (Object.keys(face) as (keyof Frame["face"])[]).find((h) => face[h] === cube) ?? cube;
       return [...run].map(([family, quarters]) => ({ family: letter(family), amount: quarters === 3 ? -1 : (quarters as 1 | 2) }));
     });
     return { moves, frame: grip.frame };

@@ -85,11 +85,10 @@ HTML dev server) can build the worker themselves and pass its URL:
 `SequenceTracker` (core) matches cube states, so half turns done as quarters
 (either way), opposite faces in the other order, and algorithms with
 rotations / slices / wide moves (what the smart cube reports) all count.
-After a slip, `undoHeld` is the way back as the holder makes it (in the letters
-of the hold, L R' as M' where the algorithm has slices), `undo` the same as the
-cube reports it, by its centres.
-After a slip, `undo` holds the way back; `needsReset` when it's longer than
-`maxCorrection` (25).
+After a slip, `undo` holds the way back as the cube reports it, by its centres;
+`needsReset` when it's longer than `maxCorrection` (25). `undoHeld` is that way as
+the holder makes it: in the letters of the hold, L R' as M' where the algorithm
+has slices.
 
 ```ts
 const t = new SequenceTracker("R U2 F'", cube.state);

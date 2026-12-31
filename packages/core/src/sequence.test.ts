@@ -366,6 +366,18 @@ describe("a slip after slices, wide moves and rotations", () => {
     expect(t.progress.done).toBe(1);
   });
 
+  it("half of a half-turn slice or wide move done: from how that left the cube", () => {
+    for (const [alg, part] of [["M2 U M2 U2", "M'"], ["M2 U M2", "M"], ["r2 U", "r"], ["r2 U", "r'"], ["U E2 R", "U E'"]]) {
+      const t = new SequenceTracker(alg, S);
+      const { moves, frame } = toFaceTurns(part, IDENTITY_FRAME);
+      for (const m of moves) t.push(m);
+      expect(t.progress.undo).toEqual([]);
+      expect(t.progress.held).toBe(frame);
+      for (const m of toFaceTurns("F", frame).moves) t.push(m);
+      expect([alg, part, formatAlg(t.progress.undoHeld)]).toEqual([alg, part, "F'"]);
+    }
+  });
+
   it("always leads back, whatever was turned", () => {
     let seed = 5;
     const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;

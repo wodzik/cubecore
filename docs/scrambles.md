@@ -67,6 +67,10 @@ Measured (Apple Silicon, Bun; phones ~3–5× slower): table builds 0.06 s
 solves ≤ 35 ms; a trainer case at any offered level ≲ 0.2 s once the tables
 exist. EOLR's exact table builds in ~0.1 s.
 
+EOLR is done with the six edges oriented and UL / UR's on the bottom,
+whichever way the centres are (home, or half a turn of M off), and with all
+that one M away: 32 goal states.
+
 Dev servers that don't rewrite `new URL("./worker.ts", import.meta.url)` (Bun's
 HTML dev server) can build the worker themselves and pass its URL:
 `createSolverWorker("/solver-worker.js")` — see `demo/serve.ts`.

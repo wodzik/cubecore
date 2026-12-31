@@ -249,15 +249,18 @@ export const ROUX_TRAINERS = {
   }),
   /** Second square: DR + FR + DFR (front) or DR + BR + DRB (back), first block solved. */
   /**
-   * EOLR: the six edges oriented and UL / UR brought to where one
-   * `[U] M2 [AUF]` (or `M' [U] M2 [AUF]` with the centres off) finishes
-   * them — the 16 goal states roux-trainers and act use. M / U only.
+   * EOLR: the six edges oriented and UL / UR's on the bottom (DF / DB),
+   * where `[AUF] M2 [U]` puts them home — whichever way the centres are:
+   * after `[U] M2` (M2 then solves them too), after `M2 [U] M2` (home now,
+   * so the next step starts with them half a turn off), and the same a
+   * quarter turn of M earlier (`M' …`, `M …`: that M last). 32 goal states.
+   * M / U only.
    */
   eolr: (): LseStageDef => ({
     name: "roux-eolr",
     kind: "lse",
     features: "eolr",
-    goals: ["U' M2", "U M2", "M' U M2", "M' U' M2"].flatMap((head) => ["", " U", " U'", " U2"].map((auf) => head + auf)),
+    goals: ["U' M2", "U M2", "M2 U' M2", "M2 U M2", "M' U M2", "M' U' M2", "M U M2", "M U' M2"].flatMap((head) => ["", " U", " U'", " U2"].map((auf) => head + auf)),
   }),
   /** The whole of LSE (M / U), from CMLL solved to a solved cube. */
   lse: (): LseStageDef => ({ name: "roux-lse", kind: "lse", features: "lse", goals: [""] }),

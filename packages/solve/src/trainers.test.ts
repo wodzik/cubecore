@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { FRAMES, applyMoves, solvedState, toCubies } from "@cubecore/core";
+import { EDGE_FACELETS, FRAMES, type State, applyMoves, solvedState, toCubies } from "@cubecore/core";
 import { CFOP_TRAINERS } from "../../cfop/src/index";
 import { ROUX_TRAINERS } from "../../roux/src/index";
 import { ZZ_TRAINERS } from "../../zz/src/index";
@@ -62,11 +62,44 @@ describe("EOLR (last six edges, M / U)", async () => {
   const { toFaceTurns } = await import("@cubecore/core");
   const eolr = lseSolver(ROUX_TRAINERS.eolr());
 
-  it("exact table from the 16 goal states", () => {
+  it("exact table from the goal states", () => {
     expect(eolr.maxDepth).toBeGreaterThanOrEqual(8);
     expect(eolr.distance(applyMoves(solvedState(), "U' M2"))).toBe(0); // a goal: UL / UR ready for the insertion
     expect(eolr.distance(solvedState())).toBe(2); // solved LSE is two moves past it
     expect(eolr.distance(applyMoves(solvedState(), "R U R'"))).toBe(-1); // blocks broken: not an LSE state
+  });
+
+  it("done whichever way the centres are: the edges oriented and UL / UR's on the bottom, or all that an M away", () => {
+    const [UR, UF, UL, UB, , DF, , DB] = EDGE_FACELETS;
+    const onUD = (f: number) => f < 9 || (f >= 27 && f < 36);
+    const good = (s: State, [a]: readonly [number, number]) => onUD(s[a]);
+    const ended = (s: State) =>
+      [DF, DB].every(([a]) => [...UL, ...UR].includes(s[a])) &&
+      (onUD(s[4])
+        ? [UR, UF, UL, UB, DF, DB].every((e) => good(s, e))
+        : // the M slice a quarter off: M2 [U] and that M back finish the four on top with the two
+          [DF, DB].every((e) => good(s, e)) && [UR, UF, UL, UB].every((e) => !good(s, e)));
+    // every position M and U reach from solved
+    let frontier = [solvedState()];
+    const seen = new Set([frontier[0].join()]);
+    let ends = 0;
+    while (frontier.length) {
+      const next: State[] = [];
+      for (const s of frontier) {
+        if (ended(s)) ends++;
+        if ((eolr.distance(s) === 0) !== ended(s)) throw new Error(`${s.join()}: distance ${eolr.distance(s)}, ended ${ended(s)}`);
+        for (const m of ["U", "M"]) {
+          const t = applyMoves(s, m);
+          if (!seen.has(t.join())) (seen.add(t.join()), next.push(t));
+        }
+      }
+      frontier = next;
+    }
+    expect(seen.size).toBeGreaterThan(100_000);
+    expect(ends).toBe(32 * 12); // the 32 goals, each with the other four edges in any (even) order
+    // centres home at the end, which the 16 older goals left out
+    expect(eolr.distance(applyMoves(solvedState(), "M2 U M2"))).toBe(0);
+    expect(eolr.distance(applyMoves(solvedState(), "M U' M2 U2"))).toBe(0);
   });
 
   it("reads a smart cube's face turns (M arrives as R L' with the centres fixed)", () => {
@@ -82,7 +115,9 @@ describe("EOLR (last six edges, M / U)", async () => {
     const [sol] = eolr.solve(r.state);
     expect(sol.length).toBe(6);
     expect(sol.every((m) => m.family === "M" || m.family === "U")).toBe(true);
-    expect(eolr.distance(applyMoves(r.state, sol))).toBe(0);
+    // (the case comes with its centres home — turned by x when its M slice is off — and is solved as held, blocks at the sides)
+    const held = ["", "x", "x2", "x'"].map((x) => applyMoves(r.state, x)).find((t) => [4, 6].every((e) => EDGE_FACELETS[e].every((f) => t[f] === f)))!;
+    expect(eolr.distance(applyMoves(held, sol))).toBe(0);
   });
 });
 

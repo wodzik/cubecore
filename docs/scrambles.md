@@ -68,8 +68,13 @@ solves ≤ 35 ms; a trainer case at any offered level ≲ 0.2 s once the tables
 exist. EOLR's exact table builds in ~0.1 s.
 
 EOLR is done with the six edges oriented and UL / UR's on the bottom,
-whichever way the centres are (home, or half a turn of M off), and with all
-that one M away: 32 goal states.
+whichever way the centres are (home, or half a turn of M off) — or with the
+M slice a quarter off, where `[AUF] M2 [U]` and then that M finish: 32 goal
+states.
+
+A trainer case comes with its centres home, so turned by x when its M slice
+is off; the solver's moves are for the cube as held, blocks at the sides
+(`distance` and `solve` read either).
 
 Dev servers that don't rewrite `new URL("./worker.ts", import.meta.url)` (Bun's
 HTML dev server) can build the worker themselves and pass its URL:

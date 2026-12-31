@@ -69,7 +69,7 @@ describe("EOLR (last six edges, M / U)", async () => {
     expect(eolr.distance(applyMoves(solvedState(), "R U R'"))).toBe(-1); // blocks broken: not an LSE state
   });
 
-  it("done whichever way the centres are: the edges oriented and UL / UR's on the bottom, or all that an M away", () => {
+  it("done whichever way the centres are: the edges oriented and UL / UR's on the bottom, or the M slice a quarter off with that M to do last", () => {
     const [UR, UF, UL, UB, , DF, , DB] = EDGE_FACELETS;
     const onUD = (f: number) => f < 9 || (f >= 27 && f < 36);
     const good = (s: State, [a]: readonly [number, number]) => onUD(s[a]);

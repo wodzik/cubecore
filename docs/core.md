@@ -156,8 +156,8 @@ it reports R, U and F only: an L comes as R, and the turns after it as the
 cube then stands. `{ pocket: true }` gives an algorithm in those turns —
 `toFaceTurns(alg, frame, { pocket: true })`, `new OrientationTracker(frame, { pocket: true })`
 — and follows one by them: `new SequenceTracker(alg, start, { pocket: true })`
-(its progress then has `undoHeld`: a slip's way back in the letters the
-algorithm is written in from there). On `<cube-scramble>` and
+(a slip's way back, `undoHeld`, in the letters the algorithm is written in
+from there). On `<cube-scramble>` and
 `<cube-alg-practice>`: `el.pocket = true`.
 
 ```ts

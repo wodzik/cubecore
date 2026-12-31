@@ -312,7 +312,7 @@ export abstract class CubeSequenceElement extends ElementBase {
     const label = this.root.querySelector(".undo-label");
     if (label) label.textContent = this.messagesBase.undo;
     const undoMoves = this.root.querySelector(".undo-moves");
-    if (undoMoves) undoMoves.innerHTML = showUndo ? (p!.undoHeld ?? p!.undo).map((m) => `<span class="move" part="undo-move">${formatMove(m)}</span>`).join(" ") : "";
+    if (undoMoves) undoMoves.innerHTML = showUndo ? p!.undoHeld.map((m) => `<span class="move" part="undo-move">${formatMove(m)}</span>`).join(" ") : "";
     const message = this.root.querySelector(".message");
     if (message) {
       const text = p?.needsReset ? this.messagesBase.reset : p?.complete && this.messagesBase.complete ? this.messagesBase.complete : this.extraMessage();

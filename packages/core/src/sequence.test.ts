@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { SequenceTracker, applyMoves, formatAlg, parseAlg, solvedState, toFaceTurns, turnArrow } from "./index";
+import { FRAMES, IDENTITY_FRAME, SequenceTracker, applyMoves, formatAlg, parseAlg, solvedState, statesEqual, toFaceTurns, turnArrow } from "./index";
 
 const S = solvedState();
 const feed = (t: SequenceTracker, moves: string) => parseAlg(moves).map((m) => t.push(m)).at(-1)!;
@@ -177,9 +177,8 @@ describe("a slip on a smart 2x2", () => {
     expect(feed(t, "F").tokens).toEqual(["done", "done", "current"]); // the U as written: the cube's F
   });
 
-  it("is in the cube's own letters before anything moved it, and not given for another cube", () => {
+  it("is in the cube's own letters before anything moved it", () => {
     expect(formatAlg(feed(new SequenceTracker("L U F", S, { pocket: true }), "F").undoHeld!)).toBe("F'");
-    expect(feed(new SequenceTracker("L U F", S), "F").undoHeld).toBeUndefined();
   });
 
   it("after the last move: as the cube is then held", () => {
@@ -325,5 +324,61 @@ describe("a face turned by several moves: past them, out of their order", () => 
     const off = feed(t, "D'");
     expect(formatAlg(off.undo)).toBe("D");
     expect(t.nextTurn?.arrows.every((a) => a.quarters !== 0)).toBe(true);
+  });
+});
+
+describe("a slip after slices, wide moves and rotations", () => {
+  /** Follows `alg` for `done` written moves, then turns `slip` as held there. */
+  const slipped = (alg: string, done: number, slip: string, frame = IDENTITY_FRAME) => {
+    const t = new SequenceTracker(alg, S, { frame });
+    const moves = parseAlg(alg).slice(0, done);
+    const first = toFaceTurns(moves, frame);
+    for (const m of [...first.moves, ...toFaceTurns(slip, first.frame).moves]) t.push(m);
+    return t;
+  };
+
+  it("is in the letters of the hold, not of the centres", () => {
+    const t = slipped("M' U M", 1, "F");
+    expect(formatAlg(t.progress.undo)).not.toBe("F'");
+    expect(formatAlg(t.progress.undoHeld)).toBe("F'");
+    expect(formatAlg(slipped("r U R'", 1, "D").progress.undoHeld)).toBe("D'");
+    expect(formatAlg(slipped("x U R'", 0, "x D").progress.undoHeld)).toBe("D'");
+    expect(formatAlg(slipped("U R", 1, "F", FRAMES[7]).progress.undoHeld)).toBe("F'");
+  });
+
+  it("both outer layers turned as a slice does are the slice, where the sequence has it", () => {
+    expect(formatAlg(slipped("U M' U2", 1, "M").progress.undoHeld)).toBe("M'");
+    expect(formatAlg(slipped("U M' U2 M", 2, "M2").progress.undoHeld)).toBe("M2");
+    expect(formatAlg(slipped("U R U2", 1, "M").progress.undoHeld)).toBe("R' L"); // no M in it
+    expect(formatAlg(slipped("U M' U2", 1, "F S").progress.undoHeld)).toBe("B' F2"); // an M, but no S
+    expect(formatAlg(slipped("U S' U2", 1, "S").progress.undoHeld)).toBe("S'");
+  });
+
+  it("the moves before it back are lettered as it left the cube, and taking them back is the way back", () => {
+    const t = slipped("U M' U2", 1, "M U R");
+    expect(formatAlg(t.progress.undoHeld)).toBe("R' U' M'");
+    expect(t.nextTurn).toEqual({ kind: "undo", arrows: [turnArrow(parseAlg("R'")[0], t.progress.held)], token: null });
+    for (const m of toFaceTurns("R' U'", t.progress.held).moves) t.push(m);
+    expect(formatAlg(t.progress.undoHeld)).toBe("M'");
+    expect(t.nextTurn?.arrows[0].layers.map(Math.abs)).toEqual([0]);
+    for (const m of toFaceTurns("M'", t.progress.held).moves) t.push(m);
+    expect(t.progress.undo).toEqual([]);
+    expect(t.progress.done).toBe(1);
+  });
+
+  it("always leads back, whatever was turned", () => {
+    let seed = 5;
+    const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+    const pick = <T,>(list: readonly T[]) => list[Math.floor(random() * list.length)];
+    for (let n = 0; n < 1500; n++) {
+      const words = ["U", "U'", "U2", "M", "M'", "M2", "R", "L'", "F", "r", "S'", "E", "x", "y'"];
+      const alg = Array.from({ length: 6 }, () => pick(words)).join(" ");
+      const slip = Array.from({ length: 1 + Math.floor(random() * 4) }, () => pick(words)).join(" ");
+      const t = slipped(alg, Math.floor(random() * 6), slip, pick(FRAMES));
+      const p = t.progress;
+      if (!p.undo.length) continue;
+      const back = applyMoves(t.state, toFaceTurns(p.undoHeld, p.held).moves);
+      expect([alg, slip, statesEqual(back, applyMoves(t.state, p.undo))]).toEqual([alg, slip, true]);
+    }
   });
 });

@@ -41,14 +41,19 @@ export interface SequenceProgress {
   partial: boolean;
   /** Status of each written move (for display). */
   tokens: TokenStatus[];
-  /** Moves that bring the cube back to the last matching point (empty when on track). */
+  /** Moves that bring the cube back to the last matching point (empty when on track), as the cube reports them: by its own faces (centres). */
   undo: Move[];
   /**
-   * On a smart 2x2 (`pocket`): `undo` as the layers to turn where the cube's
-   * faces are at the last matching point — the letters the algorithm is
-   * written in from there, not the R, U and F the cube calls them.
+   * `undo` as the layers to turn where the cube's faces are at the last
+   * matching point — the letters the algorithm is written in from there. After
+   * an M, a wide move or a rotation (or in a `frame`) the layer on top is no
+   * longer the cube's own U: this is what to show the holder. In a sequence
+   * with slices, both outer layers turned the same way are read as the slice
+   * (L R' as M'), and the moves before it back are lettered as it left the cube.
    */
-  undoHeld?: Move[];
+  undoHeld: Move[];
+  /** How the cube is held now: at the last matching point, and turned by the slices of the slip. */
+  held: Frame;
   /** The slip is longer than `maxCorrection`: better to reset / solve and start over. */
   needsReset: boolean;
   /** The only slip is the move due turned the wrong way (or too far) — the right face, fix it with that face. */
@@ -129,6 +134,8 @@ export class SequenceTracker {
   private offPath: Move[] = []; // moves since the last matching point
   private readonly maxCorrection: number;
   private readonly pocket: boolean;
+  /** The slices the sequence is written with: a slip is read with them too. */
+  private readonly slices: Move["family"][];
   /** How the cube is held once the whole sequence is done. */
   private readonly endFrame: Frame;
 
@@ -136,6 +143,7 @@ export class SequenceTracker {
     this.written = typeof target === "string" ? parseAlg(target) : [...target];
     this.maxCorrection = options.maxCorrection ?? 25;
     this.pocket = options.pocket ?? false;
+    this.slices = (["M", "E", "S"] as const).filter((s) => this.written.some((m) => m.family === s));
     const grip = new OrientationTracker(options.frame, { pocket: options.pocket });
     this.frames = [];
     this.steps = this.written.flatMap((m, token) => {
@@ -200,14 +208,41 @@ export class SequenceTracker {
       if (st.some((x) => x !== "todo")) return "partial"; // half of an R2, R2 L2 started either way, M half done
       return idx[0] === done ? "current" : "todo";
     });
-    const progress: SequenceProgress = { done, total, partial, tokens, undo, needsReset: undo.length > this.maxCorrection, wrongWay: ww !== null, complete: done === total && !this.offPath.length };
-    if (this.pocket) {
-      // Where the cube's own faces are before the step due (inside a move of several steps: before the move).
-      const held = done < total ? this.frames[this.steps[done].token] : this.endFrame;
-      const where = (cube: Move["family"]) => (Object.keys(held.face) as (keyof Frame["face"])[]).find((h) => held.face[h] === cube) ?? cube;
-      progress.undoHeld = undo.map((m) => ({ ...m, family: where(m.family) as Move["family"] }));
+    // Where the cube's own faces are before the step due (inside a move of several steps: before the move).
+    const held = done < total ? this.frames[this.steps[done].token] : this.endFrame;
+    const where = (cube: Move["family"]) => (Object.keys(held.face) as (keyof Frame["face"])[]).find((h) => held.face[h] === cube) ?? cube;
+    // (A smart 2x2 has no slices.)
+    const slip = this.pocket ? null : this.readSlip(held);
+    const undoHeld = slip ? invert(slip.moves) : undo.map((m) => ({ ...m, family: where(m.family) as Move["family"] }));
+    return { done, total, partial, tokens, undo, undoHeld, held: slip?.frame ?? held, needsReset: undo.length > this.maxCorrection, wrongWay: ww !== null, complete: done === total && !this.offPath.length };
+  }
+
+  /** The turns off the path as the holder makes them from `held` on: turns about one axis together, two opposite faces as a slice where the sequence has that slice. */
+  private readSlip(held: Frame): { moves: Move[]; frame: Frame } {
+    const runs: Map<Move["family"], number>[] = [];
+    for (const { family, amount } of this.offPath) {
+      let run = runs.at(-1);
+      if (!run || !sameAxis({ family, amount: 1 }, { family: run.keys().next().value!, amount: 1 })) runs.push((run = new Map()));
+      const quarters = ((run.get(family) ?? 0) + amountQuarters(amount)) % 4;
+      if (quarters) run.set(family, quarters);
+      else run.delete(family);
+      if (!run.size) runs.pop();
     }
-    return progress;
+    const grip = new OrientationTracker(held);
+    const moves = runs.flatMap((run): Move[] => {
+      if (run.size === 2)
+        for (const family of this.slices)
+          for (const amount of [1, 2, -1] as const) {
+            const turns = new OrientationTracker(grip.frame).push({ family, amount });
+            if (!turns.every((t) => run.get(t.family) === amountQuarters(t.amount))) continue;
+            grip.push({ family, amount });
+            return [{ family, amount }];
+          }
+      const { face } = grip.frame;
+      const letter = (cube: Move["family"]) => (Object.keys(face) as (keyof Frame["face"])[]).find((h) => face[h] === cube)!;
+      return [...run].map(([family, quarters]) => ({ family: letter(family), amount: quarters === 3 ? -1 : (quarters as 1 | 2) }));
+    });
+    return { moves, frame: grip.frame };
   }
 
   /** A step at the anchor: done, part way (half of a half turn), or not started. */
@@ -299,7 +334,7 @@ export class SequenceTracker {
       return { kind: "wrong-way", arrows: [turnArrow(fix)], token: this.steps[ww].token };
     }
     if (p.undo.length) {
-      return { kind: "undo", arrows: [turnArrow(p.undo[0])], token: null };
+      return { kind: "undo", arrows: [this.pocket ? turnArrow(p.undo[0]) : turnArrow(p.undoHeld[0], p.held)], token: null };
     }
     const k = p.done;
     const step = this.steps[k];

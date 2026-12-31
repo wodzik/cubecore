@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { ARCHIVED_SKINS, SKINS, stickerColor, withStickers } from "./skin";
+import { ARCHIVED_SKINS, MISORIENTED, SKINS, type Skin, stickerColor, withStickers } from "./skin";
 
 describe("withStickers", () => {
   it("turns a stickerless brand into a stickered cube: black plastic platforms, the brand's stickers lying on them", () => {
@@ -39,10 +39,11 @@ describe("stickered skins", () => {
 
 describe("masked sticker colours", () => {
   it("oriented and misoriented stickers take the skin's two colours, whatever their own", () => {
-    for (const skin of Object.values(SKINS)) {
+    for (const skin of Object.values<Skin>(SKINS)) {
       expect(stickerColor(skin, 0, "oriented")).toBe(skin.mask.oriented);
-      expect(stickerColor(skin, 3, "misoriented")).toBe(skin.mask.misoriented);
-      expect(skin.mask.misoriented).not.toBe(skin.mask.oriented);
+      expect(stickerColor(skin, 3, "misoriented")).toBe(skin.mask.misoriented ?? MISORIENTED);
+      expect(stickerColor(skin, 3, "misoriented")).not.toBe(skin.mask.oriented);
+      expect(stickerColor({ ...skin, mask: { ...skin.mask, misoriented: "#123456" } }, 3, "misoriented")).toBe("#123456");
     }
   });
 });
